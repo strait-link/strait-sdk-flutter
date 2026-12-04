@@ -45,7 +45,7 @@ signature that drifts from the other languages fails the build.
 
 ## Set it up with one command
 
-The 5-minute path. In your app's folder (Flutter; Node 18.17 or newer, nothing to install first), with the publishable key from **Dashboard → Get started**:
+The 5-minute path. In your app's folder (Flutter; Node 18.17 or newer, nothing to install first), with the publishable key from **Dashboard → Setup → Your keys**:
 
 ```sh
 npx @straitlink/cli init --key st_pub_live_… --host <your-handle>.strait.link --dry-run   # show what it will write
@@ -75,7 +75,7 @@ curl -s https://<your-handle>.strait.link/v1/resolve -H 'Content-Type: applicati
   -d '{"publishableKey":"st_pub_live_…","url":"https://<your-handle>.strait.link/summer","platform":"android"}'
 ```
 
-**You should see:** `{"matched":true,"longUrl":"https://shop.example.com/product/42",…}`. The key comes from **Dashboard → Get started** and is safe in apps. `"reason":"not_found"` means the key is from another workspace or the path is wrong. The check counts as one tap in **Dashboard → Analytics**.
+**You should see:** `{"matched":true,"longUrl":"https://shop.example.com/product/42",…}`. The key comes from **Dashboard → Setup → Your keys** and is safe in apps. `"reason":"not_found"` means the key is from another workspace or the path is wrong. The check counts as one tap in **Dashboard → Analytics**.
 
 **3. Wire it.** Paste `startStrait()` from [Use](#use-recommended-straitlinks) with your key and link address, and call it in `main()` before `runApp`. For Android release builds, add the [internet permission](#install) to `android/app/src/main/AndroidManifest.xml`. The [Flutter guide](https://straitlink.in/docs/sdks/flutter/) shows the phone setup and an `adb` command that should print the link's path.
 
@@ -104,7 +104,7 @@ Or pin it in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  strait_sdk: ^0.10.9
+  strait_sdk: ^0.10.10
 ```
 
 Pure Dart (no Flutter dependency), so it works in Flutter apps and Dart servers alike.
@@ -123,6 +123,18 @@ resolve, no deferred link, nothing recorded. Add it to `android/app/src/main/And
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET"/>
+```
+
+**Keep one copy of the app open.** The main activity needs `android:launchMode="singleTask"` (`flutter create`
+already writes it; check an older or hand-made app). With `standard` or `singleTop`, a link tapped from another
+app while yours is open starts a second copy of the app instead of reaching `uriLinkStream`:
+
+```xml
+<activity
+    android:name=".MainActivity"
+    android:exported="true"
+    android:launchMode="singleTask"
+    …>
 ```
 
 ## Use (recommended): `StraitLinks`
@@ -173,11 +185,14 @@ class LifecycleFeed with WidgetsBindingObserver {
       });
 }
 
+/// Hand this to MaterialApp(navigatorKey: navigatorKey).
+final navigatorKey = GlobalKey<NavigatorState>();
+
 Future<StraitLinks> startStrait() async {
   WidgetsFlutterBinding.ensureInitialized();
   final timezone = (await FlutterTimezone.getLocalTimezone()).identifier; // IANA, e.g. Asia/Kolkata
   final strait = StraitLinks(
-    publishableKey: 'st_pub_live_…', // Dashboard → Get started
+    publishableKey: 'st_pub_live_…', // Dashboard → Setup → Your keys
     endpoint: 'https://<your-handle>.strait.link',
     linkHosts: const ['links.yourbrand.com'], // extra custom domains (coming soon), if any
     platform: kIsWeb
@@ -216,7 +231,11 @@ Future<StraitLinks> startStrait() async {
   strait.onLinkStart.listen((s) { /* show "Opening link…" until event s.id */ });
   strait.onLink.listen((e) {
     if (e.matched && e.path != null) {
-      // navigate to e.path with e.params; e.appState is closed/background/foreground
+      // The link that opened a closed app arrives before runApp, when no Navigator exists yet:
+      // push it after the next frame (e.appState is closed/background/foreground).
+      WidgetsBinding.instance.addPostFrameCallback(
+          (_) => navigatorKey.currentState?.pushNamed(e.path!, arguments: e.params));
+      WidgetsBinding.instance.scheduleFrame();
     }
   });
 
@@ -235,6 +254,10 @@ Notes:
 
 - `app_links` 6+ also emits the launch link on `uriLinkStream`; `start()`
   ignores that first echo, so the launch link is handled once.
+- `startStrait()` runs before `runApp`, so the link that opened a closed app (the WhatsApp case) arrives
+  while there is no Navigator: `navigatorKey.currentState` is null and a direct `pushNamed` does nothing.
+  The post-frame push above waits for the first frame. Give `MaterialApp` the same key
+  (`MaterialApp(navigatorKey: navigatorKey, onGenerateRoute: …)`) so `pushNamed` finds your screens.
 - Analytics: `strait.trackEvent('purchase', value: 49.99, currency: 'USD', eventId: order.id)`.
   `eventId` is your id for the conversion (your order id; 1-64 of `A-Z a-z 0-9 _ . : -`): Strait
   stores each one once, so a retry or a second report of the same order never counts twice. Left
@@ -427,7 +450,7 @@ if (kDebugMode) {
 ```
 
 An `error` line ends with what to do, e.g. `error app.missing: hilltop.strait.link doesn't list
-com.example.app. Fix: Add com.example.app in Dashboard → Apps & stores (listed now: …)`. It returns a
+com.example.app. Fix: Add com.example.app in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: …)`. It returns a
 `DoctorReport` (`ok`, `findings`: each `id`, `severity`, `title`, `fix`); `ok` is false when any finding
 is an `error`. Lines print only when asserts are on (debug builds). On Android, pass
 `certSha256: ['AB:CD:…']` (from `./gradlew signingReport`) to also check this build's signing
@@ -449,7 +472,7 @@ final result = await resolveDeferredLink(
 if (result.matched && result.longUrl != null) { /* route */ }
 ```
 
-> **Publishable key:** Dashboard → Get started → Publishable key (`st_pub_live_…`).
+> **Publishable key:** Dashboard → Setup → Your keys → Publishable key (`st_pub_live_…`).
 > It's safe to include in your app. Never put your secret key (`st_live_…`) in an app.
 
 > **Timezone:** the signature needs the IANA name (e.g. `Asia/Kolkata`). Get it
@@ -546,21 +569,24 @@ import Flutter
 @objc class AppDelegate: FlutterAppDelegate {
   override func application(_ application: UIApplication,
       didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-    let controller = window?.rootViewController as! FlutterViewController
-    FlutterMethodChannel(name: "strait/clipboard", binaryMessenger: controller.binaryMessenger)
-      .setMethodCallHandler { call, result in
-        switch call.method {
-        case "hasProbableWebUrl": // no prompt
-          guard #available(iOS 15.0, *) else { return result(false) }
-          UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { r in
-            DispatchQueue.main.async { result((try? r.get())?.contains(.probableWebURL) ?? false) }
+    // The plugin registrar's messenger works whatever the root view controller is
+    // (add-to-app, UIScene templates); never force-cast window?.rootViewController.
+    if let messenger = self.registrar(forPlugin: "StraitClipboard")?.messenger() {
+      FlutterMethodChannel(name: "strait/clipboard", binaryMessenger: messenger)
+        .setMethodCallHandler { call, result in
+          switch call.method {
+          case "hasProbableWebUrl": // no prompt
+            guard #available(iOS 15.0, *) else { return result(false) }
+            UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { r in
+              DispatchQueue.main.async { result((try? r.get())?.contains(.probableWebURL) ?? false) }
+            }
+          case "readText": // shows the iOS paste prompt
+            result(UIPasteboard.general.string)
+          default:
+            result(FlutterMethodNotImplemented)
           }
-        case "readText": // shows the iOS paste prompt
-          result(UIPasteboard.general.string)
-        default:
-          result(FlutterMethodNotImplemented)
         }
-      }
+    }
     GeneratedPluginRegistrant.register(with: self)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

@@ -298,7 +298,7 @@ List<Map<String, dynamic>> pruneOpenQueue(List<Map<String, dynamic>> queue, int 
 
 /// This SDK's version, sent as `sdkVersion` = `flutter/<it>` with every open and install report
 /// (td2-23, B25). Kept equal to pubspec.yaml's `version` by a test.
-const String straitSdkVersion = '0.10.9';
+const String straitSdkVersion = '0.10.10';
 
 /// The longest Play install referrer the engine reads (engine ADR 0106); a longer one is not sent.
 const int installReferrerMax = 4096;

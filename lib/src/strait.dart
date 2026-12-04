@@ -61,7 +61,7 @@ class MatchResult {
 ///   • Android with a `strait_link` install referrer → /v1/referrer (exact).
 ///   • otherwise → /v1/match (fingerprint).
 /// [publishableKey] is your workspace publishable key (`st_pub_live_…` or
-/// `st_pub_test_…`) from Dashboard → Get started. It is safe to ship in apps;
+/// `st_pub_test_…`) from Dashboard → Setup → Your keys. It is safe to ship in apps;
 /// never pass your secret key (`st_live_…`).
 /// Never throws; returns [MatchResult.none] on any error.
 /// [storage]: the one you give [StraitLinks], so its opt-out switch (`setEnabled(false)`, kept as

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.10 (4 Dec 2026)
+
+- `doctor()` fixes name the dashboard's current screens (Setup → Your keys, Settings → Keys) and, wherever they send
+  you to Apps & stores, also "step 2 of your developer page" for a developer without a dashboard account
+  (shared-spec ADR 0002 amendment, 4 Dec 2026). Same wording in every Strait SDK and the CLI; doctor vectors updated.
+- README: the link that opens a closed app is pushed after the first frame (`navigatorKey` +
+  `addPostFrameCallback`): `startStrait()` runs before `runApp`, when no Navigator exists, so a direct
+  `pushNamed` was lost on a cold start.
+- README: the iOS clipboard channel takes its messenger from `registrar(forPlugin:)` instead of force-casting
+  `window?.rootViewController` (crashed in add-to-app and UIScene-based apps).
+- README: the main activity's `android:launchMode="singleTask"`, so a link tapped while the app is open reaches it.
+
 ## 0.10.9 (10 Nov 2026)
 
 - `setUserId` lower-cases an email the same way in every Strait SDK and the engine (contract B27 v16, shared-spec
