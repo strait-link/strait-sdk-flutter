@@ -125,8 +125,8 @@ resolve, no deferred link, nothing recorded. Add it to `android/app/src/main/And
 <uses-permission android:name="android.permission.INTERNET"/>
 ```
 
-**Keep one copy of the app open.** The main activity needs `android:launchMode="singleTask"` (`flutter create`
-already writes it; check an older or hand-made app). With `standard` or `singleTop`, a link tapped from another
+**Keep one copy of the app open.** The main activity needs `android:launchMode="singleTask"`. `flutter create`
+writes `singleTop` (checked with Flutter 3.50, 10 Dec 2026), so change it in `android/app/src/main/AndroidManifest.xml`. With `standard` or `singleTop`, a link tapped from another
 app while yours is open starts a second copy of the app instead of reaching `uriLinkStream`:
 
 ```xml
@@ -450,7 +450,7 @@ if (kDebugMode) {
 ```
 
 An `error` line ends with what to do, e.g. `error app.missing: hilltop.strait.link doesn't list
-com.example.app. Fix: Add com.example.app in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: …)`. It returns a
+com.example.app. Fix: Add com.example.app in step 2 of your developer page or Settings › Your app and website (listed now: …)`. It returns a
 `DoctorReport` (`ok`, `findings`: each `id`, `severity`, `title`, `fix`); `ok` is false when any finding
 is an `error`. Lines print only when asserts are on (debug builds). On Android, pass
 `certSha256: ['AB:CD:…']` (from `./gradlew signingReport`) to also check this build's signing
@@ -559,39 +559,47 @@ short-lived, single-use Strait link (`https://<your link host>/h/<token>`,
    device match result.
 
 This package is pure Dart, so your app supplies the clipboard. iOS side
-(`ios/Runner/AppDelegate.swift`):
+(`ios/Runner/AppDelegate.swift`), as `flutter create` writes it since the UIScene template (Flutter 3.38+):
+register the channel when the engine starts, through the plugin registry. Never reach for
+`window?.rootViewController` (it is not set yet in a UIScene app, and a force-cast crashes add-to-app hosts).
 
 ```swift
-import UIKit
 import Flutter
+import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
-  override func application(_ application: UIApplication,
-      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-    // The plugin registrar's messenger works whatever the root view controller is
-    // (add-to-app, UIScene templates); never force-cast window?.rootViewController.
-    if let messenger = self.registrar(forPlugin: "StraitClipboard")?.messenger() {
-      FlutterMethodChannel(name: "strait/clipboard", binaryMessenger: messenger)
-        .setMethodCallHandler { call, result in
-          switch call.method {
-          case "hasProbableWebUrl": // no prompt
-            guard #available(iOS 15.0, *) else { return result(false) }
-            UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { r in
-              DispatchQueue.main.async { result((try? r.get())?.contains(.probableWebURL) ?? false) }
-            }
-          case "readText": // shows the iOS paste prompt
-            result(UIPasteboard.general.string)
-          default:
-            result(FlutterMethodNotImplemented)
-          }
-        }
-    }
-    GeneratedPluginRegistrant.register(with: self)
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    guard let messenger = engineBridge.pluginRegistry.registrar(forPlugin: "StraitClipboard")?.messenger() else { return }
+    FlutterMethodChannel(name: "strait/clipboard", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        switch call.method {
+        case "hasProbableWebUrl": // no prompt
+          guard #available(iOS 15.0, *) else { return result(false) }
+          UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { r in
+            DispatchQueue.main.async { result((try? r.get())?.contains(.probableWebURL) ?? false) }
+          }
+        case "readText": // shows the iOS paste prompt
+          result(UIPasteboard.general.string)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
   }
 }
 ```
+
+An older app whose `AppDelegate` has no `FlutterImplicitEngineDelegate`: put the same channel code in
+`application(_:didFinishLaunchingWithOptions:)`, with `self.registrar(forPlugin: "StraitClipboard")?.messenger()`
+as the messenger, before `GeneratedPluginRegistrant.register(with: self)`.
 
 Dart side:
 

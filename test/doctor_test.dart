@@ -55,13 +55,13 @@ void main() {
         expect(
             run(k),
             errF('key.secret', 'This is a secret key, not the publishable key',
-                'Use the publishable key (st_pub_…) from Dashboard → Setup → Your keys, and revoke this secret key in Dashboard → Settings → Keys: it has been inside your app.'));
+                'Use the publishable key (st_pub_…) from step 1 of your developer page, and revoke this secret key in your developer page › Keys: it has been inside your app.'));
       });
     }
     for (final k in ['', 'bk_pub_x', 'pub_live_x']) {
       test('key.invalid for "$k"', () {
         expect(run(k),
-            errF('key.invalid', 'Not a publishable key', 'Copy the publishable key (st_pub_…) from Dashboard → Setup → Your keys.'));
+            errF('key.invalid', 'Not a publishable key', 'Copy the publishable key (st_pub_…) from step 1 of your developer page.'));
       });
     }
   });
@@ -73,7 +73,7 @@ void main() {
         expect(r.findings, [
           okF('key.ok', 'Publishable key is set'),
           errF('endpoint.invalid', "The endpoint isn't an https link domain",
-              'Set endpoint to your link domain from Dashboard → Setup → Your keys, e.g. https://<handle>.strait.link.'),
+              'Set endpoint to your link domain from step 1 of your developer page, e.g. https://<handle>.strait.link.'),
         ]);
         expect(r.ok, isFalse);
       });
@@ -96,7 +96,7 @@ void main() {
         expect(
             r.findings[1],
             errF('host.unreachable', "Can't reach acme.strait.link",
-                'Check that endpoint is your link domain (Dashboard → Setup → Your keys) and that this device is online.'));
+                'Check that endpoint is your link domain (step 1 of your developer page) and that this device is online.'));
         expect(r.ok, isFalse);
       });
 
@@ -112,7 +112,7 @@ void main() {
           expect(
               r.findings[1],
               errF('host.file_missing', "acme.strait.link doesn't serve $file",
-                  'Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there.'));
+                  'Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there.'));
         });
       }
 
@@ -121,8 +121,8 @@ void main() {
         expect(
             r.findings[1],
             errF('app.none', 'No ${platform == 'android' ? 'Android' : 'iOS'} app is set up for acme.strait.link',
-                'Fill in Dashboard → Apps & stores, or step 2 of your developer page (${platform == 'android' ? 'package name and SHA-256 fingerprint' : 'Team ID and bundle ID'}), '
-                'wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from Dashboard → Setup → Your keys.'));
+                'Fill in step 2 of your developer page or Settings › Your app and website (${platform == 'android' ? 'package name and SHA-256 fingerprint' : 'Team ID and bundle ID'}), '
+                'wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from step 1 of your developer page.'));
         expect(r.ok, isFalse);
       });
     });
@@ -151,7 +151,7 @@ void main() {
       expect(
           byId(r.findings, 'cert.missing'),
           errF('cert.missing', "This build's signing certificate isn't listed for com.acme.app",
-              'Add $otherFp in Dashboard → Apps & stores, or in step 2 of your developer page. Debug, release and Play App Signing keys each have their own fingerprint.'));
+              'Add $otherFp in step 2 of your developer page or Settings › Your app and website. Debug, release and Play App Signing keys each have their own fingerprint.'));
       expect(r.ok, isFalse);
     });
 
@@ -162,7 +162,7 @@ void main() {
     test('app.missing lists what is there, no certificate check', () {
       expect(run('com.acme.nope', [fp]).findings.skip(1), [
         errF('app.missing', "acme.strait.link doesn't list com.acme.nope",
-            'Add com.acme.nope in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: com.acme.app, com.acme.other).'),
+            'Add com.acme.nope in step 2 of your developer page or Settings › Your app and website (listed now: com.acme.app, com.acme.other).'),
       ]);
     });
 
@@ -201,7 +201,7 @@ void main() {
       expect(
           byId(run('in.other.app').findings, 'app.missing'),
           errF('app.missing', "acme.strait.link doesn't list in.other.app",
-              'Add in.other.app in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: TEAM123456.com.acme.app, TEAM123456.com.acme.clip).'));
+              'Add in.other.app in step 2 of your developer page or Settings › Your app and website (listed now: TEAM123456.com.acme.app, TEAM123456.com.acme.clip).'));
     });
 
     test('app.unknown', () {
@@ -293,7 +293,7 @@ void main() {
           zoneSpecification: ZoneSpecification(print: (_, __, ___, line) => lines.add(line)));
       expect(lines, [
         '[Strait doctor] ok key.ok: Publishable key is set',
-        "[Strait doctor] error host.file_missing: acme.strait.link doesn't serve assetlinks.json. Fix: Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there.",
+        "[Strait doctor] error host.file_missing: acme.strait.link doesn't serve assetlinks.json. Fix: Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there.",
       ]);
     });
   });

@@ -79,15 +79,15 @@ DoctorReport doctorFindings({
     findings.add(_ok('key.ok', 'Publishable key is set'));
   } else if (publishableKey.startsWith('st_live_') || publishableKey.startsWith('st_test_')) {
     findings.add(_err('key.secret', 'This is a secret key, not the publishable key',
-        'Use the publishable key (st_pub_…) from Dashboard → Setup → Your keys, and revoke this secret key in Dashboard → Settings → Keys: it has been inside your app.'));
+        'Use the publishable key (st_pub_…) from step 1 of your developer page, and revoke this secret key in your developer page › Keys: it has been inside your app.'));
   } else {
-    findings.add(_err('key.invalid', 'Not a publishable key', 'Copy the publishable key (st_pub_…) from Dashboard → Setup → Your keys.'));
+    findings.add(_err('key.invalid', 'Not a publishable key', 'Copy the publishable key (st_pub_…) from step 1 of your developer page.'));
   }
 
   final host = doctorHost(endpoint);
   if (host == null) {
     findings.add(_err('endpoint.invalid', "The endpoint isn't an https link domain",
-        'Set endpoint to your link domain from Dashboard → Setup → Your keys, e.g. https://<handle>.strait.link.'));
+        'Set endpoint to your link domain from step 1 of your developer page, e.g. https://<handle>.strait.link.'));
   } else if (file != null) {
     findings.addAll(_hostFindings(platform == 'ios', host, appId, certSha256, file));
   }
@@ -98,14 +98,14 @@ List<DoctorFinding> _hostFindings(bool ios, String host, String? appId, List<Str
   if (file.status == null) {
     return [
       _err('host.unreachable', "Can't reach $host",
-          'Check that endpoint is your link domain (Dashboard → Setup → Your keys) and that this device is online.')
+          'Check that endpoint is your link domain (step 1 of your developer page) and that this device is online.')
     ];
   }
   final apps = file.status == 200 ? _listedApps(ios, file.body) : (_notConfigured(file) ? <String, List<String>>{} : null);
   if (apps == null) {
     return [
       _err('host.file_missing', "$host doesn't serve ${ios ? 'apple-app-site-association' : 'assetlinks.json'}",
-          'Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there.')
+          'Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there.')
     ];
   }
   if (apps.isEmpty) {
@@ -113,8 +113,8 @@ List<DoctorFinding> _hostFindings(bool ios, String host, String? appId, List<Str
       _err(
           'app.none',
           'No ${ios ? 'iOS' : 'Android'} app is set up for $host',
-          'Fill in Dashboard → Apps & stores, or step 2 of your developer page (${ios ? 'Team ID and bundle ID' : 'package name and SHA-256 fingerprint'}), wait a minute, then check again. '
-              'Already done? Make sure $host is your link domain from Dashboard → Setup → Your keys.')
+          'Fill in step 2 of your developer page or Settings › Your app and website (${ios ? 'Team ID and bundle ID' : 'package name and SHA-256 fingerprint'}), wait a minute, then check again. '
+              'Already done? Make sure $host is your link domain from step 1 of your developer page.')
     ];
   }
 
@@ -126,7 +126,7 @@ List<DoctorFinding> _hostFindings(bool ios, String host, String? appId, List<Str
   // iOS can't read its Team ID at runtime: match the bundle ID suffix, show the full appID.
   final match = ios ? apps.keys.where((id) => id.endsWith('.$app')).firstOrNull : (apps.containsKey(app) ? app : null);
   if (match == null) {
-    return [_err('app.missing', "$host doesn't list $app", 'Add $app in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: $listed).')];
+    return [_err('app.missing', "$host doesn't list $app", 'Add $app in step 2 of your developer page or Settings › Your app and website (listed now: $listed).')];
   }
 
   final out = [_ok('app.listed', '$host lists $match')];
@@ -136,7 +136,7 @@ List<DoctorFinding> _hostFindings(bool ios, String host, String? appId, List<Str
     out.add(certs.any(fps.contains)
         ? _ok('cert.listed', "This build's signing certificate is listed")
         : _err('cert.missing', "This build's signing certificate isn't listed for $app",
-            'Add ${certs.join(', ')} in Dashboard → Apps & stores, or in step 2 of your developer page. Debug, release and Play App Signing keys each have their own fingerprint.'));
+            'Add ${certs.join(', ')} in step 2 of your developer page or Settings › Your app and website. Debug, release and Play App Signing keys each have their own fingerprint.'));
   }
   return out;
 }

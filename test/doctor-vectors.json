@@ -51,7 +51,7 @@
           "id": "key.secret",
           "severity": "error",
           "title": "This is a secret key, not the publishable key",
-          "fix": "Use the publishable key (st_pub_…) from Dashboard → Setup → Your keys, and revoke this secret key in Dashboard → Settings → Keys: it has been inside your app."
+          "fix": "Use the publishable key (st_pub_…) from step 1 of your developer page, and revoke this secret key in your developer page › Keys: it has been inside your app."
         },
         {
           "id": "app.listed",
@@ -80,7 +80,7 @@
           "id": "key.secret",
           "severity": "error",
           "title": "This is a secret key, not the publishable key",
-          "fix": "Use the publishable key (st_pub_…) from Dashboard → Setup → Your keys, and revoke this secret key in Dashboard → Settings → Keys: it has been inside your app."
+          "fix": "Use the publishable key (st_pub_…) from step 1 of your developer page, and revoke this secret key in your developer page › Keys: it has been inside your app."
         },
         {
           "id": "app.listed",
@@ -109,7 +109,7 @@
           "id": "key.invalid",
           "severity": "error",
           "title": "Not a publishable key",
-          "fix": "Copy the publishable key (st_pub_…) from Dashboard → Setup → Your keys."
+          "fix": "Copy the publishable key (st_pub_…) from step 1 of your developer page."
         },
         {
           "id": "app.listed",
@@ -138,7 +138,7 @@
           "id": "key.invalid",
           "severity": "error",
           "title": "Not a publishable key",
-          "fix": "Copy the publishable key (st_pub_…) from Dashboard → Setup → Your keys."
+          "fix": "Copy the publishable key (st_pub_…) from step 1 of your developer page."
         },
         {
           "id": "app.listed",
@@ -173,7 +173,7 @@
           "id": "endpoint.invalid",
           "severity": "error",
           "title": "The endpoint isn't an https link domain",
-          "fix": "Set endpoint to your link domain from Dashboard → Setup → Your keys, e.g. https://<handle>.strait.link."
+          "fix": "Set endpoint to your link domain from step 1 of your developer page, e.g. https://<handle>.strait.link."
         }
       ]
     },
@@ -199,7 +199,7 @@
           "id": "endpoint.invalid",
           "severity": "error",
           "title": "The endpoint isn't an https link domain",
-          "fix": "Set endpoint to your link domain from Dashboard → Setup → Your keys, e.g. https://<handle>.strait.link."
+          "fix": "Set endpoint to your link domain from step 1 of your developer page, e.g. https://<handle>.strait.link."
         }
       ]
     },
@@ -225,7 +225,7 @@
           "id": "endpoint.invalid",
           "severity": "error",
           "title": "The endpoint isn't an https link domain",
-          "fix": "Set endpoint to your link domain from Dashboard → Setup → Your keys, e.g. https://<handle>.strait.link."
+          "fix": "Set endpoint to your link domain from step 1 of your developer page, e.g. https://<handle>.strait.link."
         }
       ]
     },
@@ -251,7 +251,7 @@
           "id": "endpoint.invalid",
           "severity": "error",
           "title": "The endpoint isn't an https link domain",
-          "fix": "Set endpoint to your link domain from Dashboard → Setup → Your keys, e.g. https://<handle>.strait.link."
+          "fix": "Set endpoint to your link domain from step 1 of your developer page, e.g. https://<handle>.strait.link."
         }
       ]
     },
@@ -271,13 +271,13 @@
           "id": "key.invalid",
           "severity": "error",
           "title": "Not a publishable key",
-          "fix": "Copy the publishable key (st_pub_…) from Dashboard → Setup → Your keys."
+          "fix": "Copy the publishable key (st_pub_…) from step 1 of your developer page."
         },
         {
           "id": "endpoint.invalid",
           "severity": "error",
           "title": "The endpoint isn't an https link domain",
-          "fix": "Set endpoint to your link domain from Dashboard → Setup → Your keys, e.g. https://<handle>.strait.link."
+          "fix": "Set endpoint to your link domain from step 1 of your developer page, e.g. https://<handle>.strait.link."
         }
       ]
     },
@@ -335,7 +335,7 @@
           "id": "host.unreachable",
           "severity": "error",
           "title": "Can't reach acme.strait.link",
-          "fix": "Check that endpoint is your link domain (Dashboard → Setup → Your keys) and that this device is online."
+          "fix": "Check that endpoint is your link domain (step 1 of your developer page) and that this device is online."
         }
       ]
     },
@@ -364,7 +364,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve assetlinks.json",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -393,7 +393,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve apple-app-site-association",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -422,7 +422,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve assetlinks.json",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -451,7 +451,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve assetlinks.json",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -480,7 +480,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve apple-app-site-association",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -509,7 +509,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve apple-app-site-association",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -538,7 +538,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve assetlinks.json",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -567,7 +567,7 @@
           "id": "app.none",
           "severity": "error",
           "title": "No Android app is set up for acme.strait.link",
-          "fix": "Fill in Dashboard → Apps & stores, or step 2 of your developer page (package name and SHA-256 fingerprint), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from Dashboard → Setup → Your keys."
+          "fix": "Fill in step 2 of your developer page or Settings › Your app and website (package name and SHA-256 fingerprint), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from step 1 of your developer page."
         }
       ]
     },
@@ -596,7 +596,7 @@
           "id": "app.none",
           "severity": "error",
           "title": "No iOS app is set up for acme.strait.link",
-          "fix": "Fill in Dashboard → Apps & stores, or step 2 of your developer page (Team ID and bundle ID), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from Dashboard → Setup → Your keys."
+          "fix": "Fill in step 2 of your developer page or Settings › Your app and website (Team ID and bundle ID), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from step 1 of your developer page."
         }
       ]
     },
@@ -625,7 +625,7 @@
           "id": "app.none",
           "severity": "error",
           "title": "No iOS app is set up for acme.strait.link",
-          "fix": "Fill in Dashboard → Apps & stores, or step 2 of your developer page (Team ID and bundle ID), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from Dashboard → Setup → Your keys."
+          "fix": "Fill in step 2 of your developer page or Settings › Your app and website (Team ID and bundle ID), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from step 1 of your developer page."
         }
       ]
     },
@@ -654,7 +654,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve assetlinks.json",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -683,7 +683,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve assetlinks.json",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -712,7 +712,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve assetlinks.json",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -741,7 +741,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve assetlinks.json",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -770,7 +770,7 @@
           "id": "host.file_missing",
           "severity": "error",
           "title": "acme.strait.link doesn't serve apple-app-site-association",
-          "fix": "Use your Strait link domain as endpoint (Dashboard → Setup → Your keys); Strait serves this file there."
+          "fix": "Use your Strait link domain as endpoint (step 1 of your developer page); Strait serves this file there."
         }
       ]
     },
@@ -799,7 +799,7 @@
           "id": "app.none",
           "severity": "error",
           "title": "No Android app is set up for acme.strait.link",
-          "fix": "Fill in Dashboard → Apps & stores, or step 2 of your developer page (package name and SHA-256 fingerprint), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from Dashboard → Setup → Your keys."
+          "fix": "Fill in step 2 of your developer page or Settings › Your app and website (package name and SHA-256 fingerprint), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from step 1 of your developer page."
         }
       ]
     },
@@ -828,7 +828,7 @@
           "id": "app.none",
           "severity": "error",
           "title": "No Android app is set up for acme.strait.link",
-          "fix": "Fill in Dashboard → Apps & stores, or step 2 of your developer page (package name and SHA-256 fingerprint), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from Dashboard → Setup → Your keys."
+          "fix": "Fill in step 2 of your developer page or Settings › Your app and website (package name and SHA-256 fingerprint), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from step 1 of your developer page."
         }
       ]
     },
@@ -857,7 +857,7 @@
           "id": "app.none",
           "severity": "error",
           "title": "No iOS app is set up for acme.strait.link",
-          "fix": "Fill in Dashboard → Apps & stores, or step 2 of your developer page (Team ID and bundle ID), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from Dashboard → Setup → Your keys."
+          "fix": "Fill in step 2 of your developer page or Settings › Your app and website (Team ID and bundle ID), wait a minute, then check again. Already done? Make sure acme.strait.link is your link domain from step 1 of your developer page."
         }
       ]
     },
@@ -1002,7 +1002,7 @@
           "id": "app.missing",
           "severity": "error",
           "title": "acme.strait.link doesn't list com.example.notlisted",
-          "fix": "Add com.example.notlisted in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: com.acme.app, com.acme.other)."
+          "fix": "Add com.example.notlisted in step 2 of your developer page or Settings › Your app and website (listed now: com.acme.app, com.acme.other)."
         }
       ]
     },
@@ -1031,7 +1031,7 @@
           "id": "app.missing",
           "severity": "error",
           "title": "acme.strait.link doesn't list com.example.notlisted",
-          "fix": "Add com.example.notlisted in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: TEAM123.com.acme.app)."
+          "fix": "Add com.example.notlisted in step 2 of your developer page or Settings › Your app and website (listed now: TEAM123.com.acme.app)."
         }
       ]
     },
@@ -1060,7 +1060,7 @@
           "id": "app.missing",
           "severity": "error",
           "title": "acme.strait.link doesn't list acme.app",
-          "fix": "Add acme.app in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: TEAM123.comacme.app)."
+          "fix": "Add acme.app in step 2 of your developer page or Settings › Your app and website (listed now: TEAM123.comacme.app)."
         }
       ]
     },
@@ -1205,7 +1205,7 @@
           "id": "app.missing",
           "severity": "error",
           "title": "acme.strait.link doesn't list com.example.notlisted",
-          "fix": "Add com.example.notlisted in Dashboard → Apps & stores, or in step 2 of your developer page (listed now: T2.com.b, T1.com.a)."
+          "fix": "Add com.example.notlisted in step 2 of your developer page or Settings › Your app and website (listed now: T2.com.b, T1.com.a)."
         }
       ]
     },
@@ -1422,7 +1422,7 @@
           "id": "cert.missing",
           "severity": "error",
           "title": "This build's signing certificate isn't listed for com.acme.app",
-          "fix": "Add B1:8F:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:17:AE in Dashboard → Apps & stores, or in step 2 of your developer page. Debug, release and Play App Signing keys each have their own fingerprint."
+          "fix": "Add B1:8F:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:17:AE in step 2 of your developer page or Settings › Your app and website. Debug, release and Play App Signing keys each have their own fingerprint."
         }
       ]
     },
@@ -1460,7 +1460,7 @@
           "id": "cert.missing",
           "severity": "error",
           "title": "This build's signing certificate isn't listed for com.acme.app",
-          "fix": "Add B1:8F:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:17:AE, C2:8F:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:17:AE in Dashboard → Apps & stores, or in step 2 of your developer page. Debug, release and Play App Signing keys each have their own fingerprint."
+          "fix": "Add B1:8F:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:17:AE, C2:8F:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:17:AE in step 2 of your developer page or Settings › Your app and website. Debug, release and Play App Signing keys each have their own fingerprint."
         }
       ]
     },
@@ -1497,7 +1497,7 @@
           "id": "cert.missing",
           "severity": "error",
           "title": "This build's signing certificate isn't listed for com.acme.app",
-          "fix": "Add FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C in Dashboard → Apps & stores, or in step 2 of your developer page. Debug, release and Play App Signing keys each have their own fingerprint."
+          "fix": "Add FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C in step 2 of your developer page or Settings › Your app and website. Debug, release and Play App Signing keys each have their own fingerprint."
         }
       ]
     },
