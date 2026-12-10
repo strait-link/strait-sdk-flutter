@@ -65,7 +65,7 @@ Rather do it by hand? Follow the quick start below.
 **1. Install** the SDK and the five packages the setup in [Use](#use-recommended-straitlinks) imports:
 
 ```sh
-flutter pub add strait_sdk app_links shared_preferences play_install_referrer package_info_plus flutter_timezone
+flutter pub add strait_sdk app_links shared_preferences play_install_referrer package_info_plus "flutter_timezone:^5.0.0"
 ```
 
 **2. Check your key and a link.** In **Dashboard → Links**, make a link with the path `summer` and the destination `https://shop.example.com/product/42`. Then ask Strait about it the way this SDK will:
@@ -113,7 +113,7 @@ A Flutter app using the setup in [Use](#use-recommended-straitlinks) also needs 
 (without them `flutter run` fails on the imports):
 
 ```sh
-flutter pub add app_links shared_preferences play_install_referrer package_info_plus flutter_timezone
+flutter pub add app_links shared_preferences play_install_referrer package_info_plus "flutter_timezone:^5.0.0"
 ```
 
 **Android release builds need the internet permission.** `flutter create` puts it only in the debug and
