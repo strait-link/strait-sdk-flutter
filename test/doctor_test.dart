@@ -55,7 +55,7 @@ void main() {
         expect(
             run(k),
             errF('key.secret', 'This is a secret key, not the publishable key',
-                'Use the publishable key (st_pub_…) from step 1 of your developer page, and revoke this secret key in your developer page › Keys: it has been inside your app.'));
+                'Use the publishable key (st_pub_…) from step 1 of your developer page, and revoke this secret key in Developer › Keys (sign in to Strait): it has been inside your app.'));
       });
     }
     for (final k in ['', 'bk_pub_x', 'pub_live_x']) {

@@ -4,8 +4,8 @@
 
 - `doctor()` fixes point where a developer can act, in the V13 dashboard's words (shared-spec ADR 0002 amendment,
   10 Dec 2026): app IDs and fingerprints → "step 2 of your developer page or Settings › Your app and website"; the
-  publishable key and link domain → "step 1 of your developer page"; a secret key in the app → revoke it in "your
-  developer page › Keys". No retired screen names (Get started, Apps & stores, Secret keys). Same wording in every
+  publishable key and link domain → "step 1 of your developer page"; a secret key in the app → revoke it in "Developer ›
+  Keys (sign in to Strait)". No retired screen names (Get started, Apps & stores, Secret keys). Same wording in every
   Strait SDK and the CLI; doctor vectors regenerated (byte-identical copies).
 - README: the link that opens a closed app is pushed after the first frame (`navigatorKey` +
   `addPostFrameCallback`): `startStrait()` runs before `runApp`, when no Navigator exists, so a direct
