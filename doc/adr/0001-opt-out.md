@@ -85,8 +85,9 @@ the switch alone they had to call `setEnabled(false)` before `start()` on every 
 "never asked" from "said yes".
 
 - New `StraitLinks` named parameter `waitForConsent = false` (default false). It only matters while no answer is stored (`strait.enabled`
-  absent): the SDK is then off, exactly as after `setEnabled(false)` (no engine call, no queue, no tap id kept,
-  `isEnabled()` false, the first-launch check stays due). With the option, an unreadable store also counts as off
+  absent): while waiting for consent the SDK behaves exactly as when it is off (`setEnabled(false)`), no more,
+  no less: no recording call, no queue, no tap id kept, `isEnabled()` false, the first-launch check stays due, and a
+  tapped Strait short link still routes through the record-nothing `/v1/lookup`. With the option, an unreadable store also counts as off
   (the safe side); without it, unreadable stays on as before.
 - A stored answer always wins: `'1'` on, `'0'` off. `setEnabled(true)` stores `'1'` and runs the skipped first-launch
   check, so the deferred link still arrives; `setEnabled(false)` stores `'0'`. Nothing is stored while waiting.

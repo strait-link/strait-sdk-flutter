@@ -424,8 +424,8 @@ The legacy `resolveDeferredLink` honours the same switch when you pass it the sa
 
 ### Ask first (DPDP / GDPR)
 
-To send nothing at all before the person answers, create `StraitLinks` with `waitForConsent: true`. Until your app
-stores an answer, Strait is off exactly as after `setEnabled(false)` (also when the storage can't be read). An answer
+To keep Strait off until the person answers, create `StraitLinks` with `waitForConsent: true`. While waiting for consent (no answer
+stored yet), the SDK behaves exactly as when it is off (`setEnabled(false)`, above; also when the storage can't be read). An answer
 stored earlier always wins, so a person who agreed last week is not asked again by the SDK.
 
 ```dart
