@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -31,9 +32,15 @@ http.Response? ok(String path) => switch (path) {
 class Engine {
   Reply reply;
   final sent = <({String path, Map<String, dynamic> body})>[];
+  /// While set, the answer to an open (/v1/resolve, or /v1/open that is not a note) waits for it.
+  Completer<void>? hold;
   Engine([this.reply = ok]);
   late final http.Client client = MockClient((req) async {
-    sent.add((path: req.url.path, body: req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>));
+    final body = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
+    sent.add((path: req.url.path, body: body));
+    if (hold != null && (req.url.path == '/v1/resolve' || req.url.path == '/v1/open') && body['kind'] != 'screen') {
+      await hold!.future;
+    }
     final r = reply(req.url.path);
     if (r == null) throw http.ClientException('Network request failed');
     return r;
@@ -215,6 +222,136 @@ void main() {
       await settle();
       expect(old.engine.screens, hasLength(1));
       expect(old.queue.where((q) => q['kind'] == 'screen'), isEmpty);
+    });
+
+    group('never ahead of its open (R1, ADR 0013)', () {
+      test('open queued offline: the note is not sent, it waits in the queue behind the open', () async {
+        final h = H(engine: Engine((p) => p == '/v1/open' ? null : ok(p)));
+        await h.links.start(initialUrl: direct);
+        await settle();
+        final opens = h.engine.sent.where((s) => s.path == '/v1/open').length;
+        await h.links.screenShown('ProductScreen');
+        await settle();
+        expect(h.engine.screens, isEmpty, reason: 'no kind:screen request while its open is queued');
+        expect(h.engine.sent.where((s) => s.path == '/v1/open').length, opens);
+        final id = h.links.events.first.id;
+        expect(h.queue.map((q) => [q['openId'], q['kind']]), [
+          [id, 'direct'],
+          [id, 'screen']
+        ]);
+      });
+
+      test('flush with the engine back: the open goes first, then the note; both leave the queue', () async {
+        var offline = true;
+        final h = H(engine: Engine((p) => offline && p == '/v1/open' ? null : ok(p)));
+        await h.links.start(initialUrl: direct);
+        await settle();
+        await h.links.screenShown('ProductScreen');
+        await settle();
+        offline = false;
+        final from = h.engine.sent.length;
+        await h.links.flushOpenReports();
+        final id = h.links.events.first.id;
+        expect(h.engine.sent.skip(from).map((s) => [s.body['openId'], s.body['kind']]), [
+          [id, 'direct'],
+          [id, 'screen']
+        ]);
+        expect(h.queue, isEmpty);
+      });
+
+      test('flush where the open fails again (5xx): the note is not sent and stays', () async {
+        var openReply = (Map<String, dynamic> b) => null as http.Response?;
+        late final Engine engine;
+        engine = Engine((p) => p == '/v1/open' ? openReply(engine.sent.last.body) : ok(p));
+        final h = H(engine: engine);
+        await h.links.start(initialUrl: direct);
+        await settle();
+        await h.links.screenShown('ProductScreen');
+        await settle();
+        openReply = (b) => b['kind'] == 'screen' ? http.Response('{}', 202) : http.Response('{}', 503);
+        await h.links.flushOpenReports();
+        expect(h.engine.screens, isEmpty);
+        expect(h.queue.map((q) => q['kind']), ['direct', 'screen']);
+      });
+
+      test('a note whose open is queued after it is still held back on flush', () async {
+        final h = H();
+        final id = 'o-1';
+        h.store.data['strait.pendingOpens'] = jsonEncode([
+          {'type': 'screen', 'openId': id, 'kind': 'screen', 'screen': 'S', 'platform': 'android', 'at': t0},
+          {'openId': id, 'kind': 'direct', 'route': 'app_link', 'appState': 'cold', 'platform': 'android', 'matched': true, 'firstLaunch': false, 'at': t0},
+        ]);
+        h.engine.reply = (p) => p == '/v1/open' ? http.Response('{}', 503) : ok(p);
+        await h.links.flushOpenReports();
+        expect(h.engine.screens, isEmpty);
+      });
+
+      test('open sent fine: the note is sent at once', () async {
+        final h = H();
+        await h.links.start(initialUrl: direct);
+        await settle();
+        await h.links.screenShown('ProductScreen');
+        expect(h.engine.screens, hasLength(1));
+        expect(h.queue, isEmpty);
+      });
+
+      // R1 second pass: the open is pending until the engine answers it, so also while its send is in flight.
+      Future<H> inFlight() async {
+        final h = H();
+        h.engine.hold = Completer<void>();
+        await h.links.start(initialUrl: direct);
+        await settle();
+        unawaited(h.links.screenShown('ProductScreen'));
+        await settle();
+        expect(h.engine.screens, isEmpty, reason: 'no kind:screen request while its open is in flight');
+        return h;
+      }
+
+      test('open in flight, then answered 2xx: the note goes right after it', () async {
+        final h = await inFlight();
+        h.engine.hold!.complete();
+        await settle();
+        final id = h.links.events.first.id;
+        expect(h.engine.sent.where((s) => s.path == '/v1/open').map((s) => [s.body['openId'], s.body['kind']]), [
+          [id, 'direct'],
+          [id, 'screen']
+        ]);
+        expect(h.queue, isEmpty);
+      });
+
+      test('open in flight, then 5xx: the note is not sent, the queue holds the open then the note', () async {
+        final h = await inFlight();
+        h.engine.reply = (p) => p == '/v1/open' ? http.Response('{}', 503) : ok(p);
+        h.engine.hold!.complete();
+        await settle();
+        expect(h.engine.screens, isEmpty);
+        expect(h.queue.map((q) => q['kind']), ['direct', 'screen']);
+      });
+
+      test('open in flight, then 4xx (done): the note may go', () async {
+        final h = await inFlight();
+        h.engine.reply = (p) => p == '/v1/open' ? http.Response('{}', 400) : ok(p);
+        h.engine.hold!.complete();
+        await settle();
+        expect(h.engine.screens, hasLength(1));
+      });
+
+      test('short link: a note made while the resolve (the open report) is out waits for its answer', () async {
+        final h = H();
+        await h.links.start();
+        await settle();
+        h.engine.hold = Completer<void>();
+        unawaited(h.links.handleUrl('https://acme.strait.link/sale'));
+        await settle();
+        unawaited(h.links.screenShown('Sale'));
+        await settle();
+        expect(h.engine.screens, isEmpty);
+        h.engine.hold!.complete();
+        await settle();
+        expect(h.engine.screens, hasLength(1));
+        expect(h.engine.sent.indexWhere((s) => s.path == '/v1/resolve'),
+            lessThan(h.engine.sent.indexWhere((s) => s.body['kind'] == 'screen')));
+      });
     });
 
     test('off or waiting for consent: nothing sent or kept, even after switching on', () async {

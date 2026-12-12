@@ -217,6 +217,8 @@ class StraitLinks {
 
   /// B29: the last link open reported (direct, or the install's matched deferred open), in memory only.
   ({String openId, int at})? _lastLinkOpen;
+  /// B29 (ADR 0013): opens whose send is still waiting for the engine's answer, by openId.
+  final _openSends = <String, Future<void>>{};
 
   /// The first-launch check was skipped because the SDK was off: [setEnabled] true runs it.
   bool _deferredDue = false;
@@ -425,10 +427,23 @@ class StraitLinks {
       final note = screenNote(name, last?.openId, last?.at, now);
       if (note == null) return;
       _lastLinkOpen = null; // one note per open
-      await _report({
+      // Never ahead of its open: while the open's send is in flight, the note waits for its answer.
+      for (var f = _openSends[note.openId]; f != null; f = _openSends[note.openId]) {
+        await f;
+      }
+      if (!await isEnabled()) return;
+      final entry = {
         'type': 'screen', 'openId': note.openId, 'kind': 'screen', 'screen': note.screen,
         'platform': platform, 'at': now, ...versionFields(_appVersion),
+      };
+      // Never ahead of its open: while the open waits in the queue (offline), the note waits behind it.
+      final behind = await _serial(() async {
+        final q = await _readQueue();
+        if (!_holdsOpen(q, note.openId)) return false;
+        await _writeQueue(pruneOpenQueue([...q, entry], _now()));
+        return true;
       });
+      if (!behind) await _report(entry);
     } catch (_) {
       // never throws
     }
@@ -518,6 +533,7 @@ class StraitLinks {
       // B18: only host + path (+ utm_source) leave the device or reach storage.
       final sent = reportUrl(raw);
       _lastLinkOpen = (openId: id, at: t0); // B29
+      final sending = _openSending(id);
       final base = <String, dynamic>{
         'openId': id, 'kind': 'direct', 'route': 'app_link', 'appState': state.name,
         'platform': platform, 'url': sent, 'matched': false, 'firstLaunch': firstLaunch, 'at': t0,
@@ -561,6 +577,8 @@ class StraitLinks {
           id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
           rawUrl: raw, matched: false, reason: 'network', ms: _now() - t0, at: t0,
         ));
+      } finally {
+        sending();
       }
     }
     if (c.clickId != null && on) _noteTap(c.clickId, t0);
@@ -901,14 +919,34 @@ class StraitLinks {
   /// Report an open (or an event) now; keep it for retry if it doesn't get
   /// through. The HTTP status, or null when there was no answer.
   Future<int?> _report(Map<String, dynamic> report) async {
-    final status = await _sendReport(report);
-    if (shouldRetryReport(status)) {
-      await _enqueue(report);
-    } else {
-      unawaited(flushOpenReports()); // the network works: send anything saved earlier
+    final id = report['openId'];
+    final sent = report['type'] == null && id is String ? _openSending(id) : () {};
+    try {
+      final status = await _sendReport(report);
+      if (shouldRetryReport(status)) {
+        await _enqueue(report);
+      } else {
+        unawaited(flushOpenReports()); // the network works: send anything saved earlier
+      }
+      return status;
+    } finally {
+      sent();
     }
-    return status;
   }
+
+  /// B29: marks an open's send as in flight; call the result once it is answered (and queued if it failed).
+  void Function() _openSending(String id) {
+    final done = Completer<void>();
+    _openSends[id] = done.future;
+    return () {
+      done.complete();
+      if (identical(_openSends[id], done.future)) _openSends.remove(id);
+    };
+  }
+
+  /// B29: the queue still holds the open (any entry but a screen note) with this openId.
+  static bool _holdsOpen(List<Map<String, dynamic>> q, Object? openId) =>
+      q.any((r) => r['type'] != 'screen' && r['openId'] == openId);
 
   /// Open reports and events saved while offline, waiting to be sent (debugging).
   Future<int> pendingOpenReports() => _serial(() async => (await _readQueue()).length);
@@ -921,9 +959,11 @@ class StraitLinks {
         final queue = pruneOpenQueue(await _readQueue(), _now());
         final keep = <Map<String, dynamic>>[];
         var stop = false;
-        for (final rep in queue) {
+        for (var i = 0; i < queue.length; i++) {
+          final rep = queue[i];
           // Once one gets no answer, a 429 or a 5xx, keep the rest for later.
-          if (stop) {
+          // B29: a screen note waits while its open is still queued.
+          if (stop || (rep['type'] == 'screen' && _holdsOpen([...keep, ...queue.skip(i + 1)], rep['openId']))) {
             keep.add(rep);
             continue;
           }
