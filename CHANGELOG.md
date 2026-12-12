@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- New `StraitLinks(waitForConsent: true)` (DPDP / GDPR, ledger GAP-9): until the app stores an answer with
+  `setEnabled`, the SDK is off exactly as after `setEnabled(false)` (no network call, nothing queued, no tap id kept,
+  `isEnabled()` false); with the option, a storage read that fails also counts as off. A stored answer always wins.
+  `setEnabled(true)` runs the first-launch check skipped while waiting. Default `false`: unchanged. README "Ask first
+  (DPDP / GDPR)", ADR 0001 amendment 12 Dec 2026. Same option in every Strait SDK.
+
 ## 0.10.10 (10 Dec 2026)
 
 - `doctor()` fixes point where a developer can act, in the V13 dashboard's words (shared-spec ADR 0002 amendment,
