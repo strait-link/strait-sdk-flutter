@@ -196,6 +196,9 @@ class StraitLinks {
   /// B27: the [setUserId] value, in memory only and already hashed when it was an email or phone.
   ({String userId, bool userIdHashed})? _userId;
 
+  /// B29: the last link open reported (direct, or the install's matched deferred open), in memory only.
+  ({String openId, int at})? _lastLinkOpen;
+
   /// The first-launch check was skipped because the SDK was off: [setEnabled] true runs it.
   bool _deferredDue = false;
 
@@ -350,7 +353,10 @@ class StraitLinks {
   /// check skipped while off runs now. Never throws.
   Future<void> setEnabled(bool enabled) async {
     _enabled = enabled;
-    if (!enabled) _userId = null;
+    if (!enabled) {
+      _userId = null;
+      _lastLinkOpen = null;
+    }
     try {
       await _storage.set(_enabledKey, enabled ? '1' : '0');
     } catch (_) {}
@@ -366,6 +372,27 @@ class StraitLinks {
       await _firstCheck();
     }
     unawaited(flushOpenReports());
+  }
+
+  /// Contract B29: call it on the screen your router opened for a link, within 30 s of the open, e.g.
+  /// `strait.screenShown('ProductScreen')`. One note per link open (the first call wins), saved and retried like
+  /// an open report. A name is 1 to 64 of letters, digits and `_ . : / -`; anything else sends nothing. Nothing
+  /// while switched off or waiting for consent, nothing on the web. Never throws.
+  Future<void> screenShown(String name) async {
+    try {
+      if (_onWeb || !await isEnabled()) return;
+      final now = _now();
+      final last = _lastLinkOpen;
+      final note = screenNote(name, last?.openId, last?.at, now);
+      if (note == null) return;
+      _lastLinkOpen = null; // one note per open
+      await _report({
+        'type': 'screen', 'openId': note.openId, 'kind': 'screen', 'screen': note.screen,
+        'platform': platform, 'at': now, ...versionFields(_appVersion),
+      });
+    } catch (_) {
+      // never throws
+    }
   }
 
   /// The opt-out switch's current value (see [setEnabled] and [waitForConsent]).
@@ -451,6 +478,7 @@ class StraitLinks {
       // it recorded it, and anything short of that is retried via /v1/open.
       // B18: only host + path (+ utm_source) leave the device or reach storage.
       final sent = reportUrl(raw);
+      _lastLinkOpen = (openId: id, at: t0); // B29
       final base = <String, dynamic>{
         'openId': id, 'kind': 'direct', 'route': 'app_link', 'appState': state.name,
         'platform': platform, 'url': sent, 'matched': false, 'firstLaunch': firstLaunch, 'at': t0,
@@ -497,6 +525,7 @@ class StraitLinks {
       }
     }
     if (c.clickId != null && on) _noteTap(c.clickId, t0);
+    if (on && !_onWeb) _lastLinkOpen = (openId: id, at: t0); // B29: before the event, so a screenShown from onLink finds it
     // Web: the page URL is an open only when it carries the tap id the engine
     // appends when it sends a tap to the web (`strait_click`); one open per tap
     // (openId `web-<tap>`), so a reload or a shared landing URL is de-duplicated
@@ -546,7 +575,11 @@ class StraitLinks {
     if (!quiet()) {
       _announce(LinkStart(id: id, kind: LinkKind.deferred, appState: AppStateAtLink.closed, at: t0));
     }
-    LinkEvent done(LinkEvent e) => quiet() ? e : _emit(e);
+    LinkEvent done(LinkEvent e) {
+      if (quiet()) return e;
+      if (record && e.matched) _lastLinkOpen = (openId: id, at: t0); // B29: the install's own link open
+      return _emit(e);
+    }
     // No answer, 429 or 5xx = try again next launch (reported as 'network').
     Future<_Res> answered(String path, Map<String, dynamic> body) async {
       final r = await _call('POST', path, body);
@@ -804,6 +837,9 @@ class StraitLinks {
           ..remove('type')
           ..remove('at');
         res = await _call('POST', '/v1/event', event);
+      } else if (report['type'] == 'screen') {
+        // B29: no device class, nothing but the note.
+        res = await _call('POST', '/v1/open', {'publishableKey': publishableKey, ...report}..remove('type'));
       } else {
         // B14: deviceClass is added at send time, never saved in the queue.
         res = await _call('POST', '/v1/open', {'publishableKey': publishableKey, ...report, ..._deviceClassField()});

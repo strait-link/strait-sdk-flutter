@@ -556,6 +556,20 @@ String? parseHandoffUrl(String? text, List<String> linkHosts) {
   return _handoffToken.hasMatch(token) ? token : null;
 }
 
+/// B29: how long after a link open the app can confirm the screen it opened.
+const int screenWindowMs = 30000;
+
+final _screenName = RegExp(r'^[A-Za-z0-9_.:/-]{1,64}$');
+
+/// The screen note for the last link open (contract B29, shared-spec ADR 0013), or null: [name] matches the
+/// strict pattern exactly (no trimming), [openId] is a non-empty String, [at] a finite number and [now] is 0 to
+/// [screenWindowMs] after it.
+({String openId, String screen})? screenNote(String name, Object? openId, Object? at, int now) {
+  if (!_screenName.hasMatch(name) || openId is! String || openId.isEmpty || at is! num || !at.isFinite) return null;
+  final age = now - at;
+  return age >= 0 && age <= screenWindowMs ? (openId: openId, screen: name) : null;
+}
+
 /// The longest user id the SDK sends (after trimming); a longer one is not sent (engine ADR 0110).
 const int userIdMax = 128;
 
