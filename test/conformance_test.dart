@@ -20,14 +20,28 @@ void main() async {
     expect(attributionWindowMs, c['ATTRIBUTION_WINDOW_MS']);
     expect(installReferrerMax, c['INSTALL_REFERRER_MAX']);
     expect(userIdMax, c['USER_ID_MAX']);
-    expect(c.keys, unorderedEquals([
+    expect(screenWindowMs, c['SCREEN_WINDOW_MS']);
+    // B28 not on this branch: its constants are skipped by name, any other unknown constant still fails.
+    const skipped = {'RETURN_DAYS', 'DAY_MS'};
+    expect(c.keys.where((k) => !skipped.contains(k)), unorderedEquals([
       'RESUME_WINDOW_MS', 'TRANSIENT_PAUSE_MS', 'OPEN_QUEUE_MAX', 'OPEN_QUEUE_MAX_AGE_MS',
-      'ATTRIBUTION_WINDOW_MS', 'INSTALL_REFERRER_MAX', 'USER_ID_MAX'
+      'ATTRIBUTION_WINDOW_MS', 'INSTALL_REFERRER_MAX', 'USER_ID_MAX', 'SCREEN_WINDOW_MS'
     ]));
   });
 
-  test('vectors v16', () {
-    expect(v['version'], 16);
+  test('vectors v18', () {
+    expect(v['version'], 18);
+  });
+
+  group('screenNote (B29)', () {
+    for (final c in v['screenNote'] as List) {
+      test('${c['name']}', () {
+        final last = c['last'] as Map<String, dynamic>?;
+        final e = c['expected'] as Map<String, dynamic>?;
+        expect(screenNote(c['screen'] as String, last?['openId'], last?['at'], c['now'] as int),
+            e == null ? isNull : (openId: e['openId'] as String, screen: e['screen'] as String));
+      });
+    }
   });
 
   group('userId (B27)', () {
