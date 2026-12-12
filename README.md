@@ -299,7 +299,7 @@ import 'package:url_launcher/url_launcher.dart';
 strait.onUpdateRequired = (info) {
   final store = info.storeUrl;
   if (store == null) return; // no App Store ID / package on the Apps page yet
-  final w = updateSheetWords(defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android', appName: 'Hilltop Shoes');
+  final w = updateSheetWords(strait.platform, appName: 'Hilltop Shoes');
   // A closed app gets the link before runApp: wait for the first frame, like the onLink push above.
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final context = navigatorKey.currentContext;
