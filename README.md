@@ -283,7 +283,7 @@ Notes:
 Some links open pages your older app versions don't have. On the Dashboard **Apps** page, your developer sets the
 lowest app version that can open your links, for iPhone and Android apart. When a link opens an app older than
 that, the SDK does not put the link on `onLink` (the old app would land on the wrong page). It calls
-`onUpdateRequired` instead, at most once per app launch, with `appVersion`, `minVersion`, `storeUrl` (when the
+`onUpdateRequired` instead, for every such link, with `appVersion`, `minVersion`, `storeUrl` (when the
 Apps page knows your App Store ID or package) and `url` (where the link goes). Pass `appVersion` to `StraitLinks`:
 without it the app is never "too old".
 
@@ -336,6 +336,12 @@ strait.onUpdateRequired = (info) {
 
 Without the hook the SDK prints one debug line and shows nothing. Versions are compared by their leading numbers,
 part by part (3.9 is older than 3.10, 4 equals 4.0.0); a version that doesn't start with a number is never "too old".
+
+**Strait keeps the link for a day.** The SDK saves the link it held back on the device (the newest one wins). When
+the person updates and opens the app within 24 hours, `start()` puts that link on `onLink` once, like any link
+open, so the app opens right on the page they tapped. A link older than 24 hours is dropped; if the app is still too
+old, the link waits. Nothing is saved while Strait is switched off or waiting for consent, and `setEnabled(false)`
+deletes it (contract B30).
 
 ### Your user on events (`setUserId`)
 

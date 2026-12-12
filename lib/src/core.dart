@@ -767,6 +767,35 @@ UpdateRequired? updateRequired(Object? appUpdate, String os, String? appVersion,
   return UpdateRequired(appVersion: app!, minVersion: want!.minVersion, storeUrl: want.storeUrl, url: url);
 }
 
+/// F43-1 (contract B30): a link withheld by the update gate is kept this long (`strait.pendingUpdateLink`).
+const updateLinkTtlMs = 24 * 60 * 60 * 1000;
+
+/// The kept link to deliver on this start, or null. [stored] = `{"url","at","minVersion"}` as saved by the gate:
+/// due when it parses, `url` is a non-empty string, `at` is a finite number, `0 <= now - at < updateLinkTtlMs`,
+/// and [appVersion] is at least `minVersion` by the gate's own compare ([compareAppVersions]).
+String? pendingUpdateLinkDue(String? stored, String? appVersion, int now) {
+  final v = keptUpdateLink(stored, now);
+  final want = v?.minVersion;
+  final cmp = want is String ? compareAppVersions(versionFields(appVersion)['appVersion'], want) : null;
+  return cmp != null && cmp >= 0 ? v!.url : null;
+}
+
+/// The kept link when it is valid and inside its day (still too old or not); else null (clear it).
+({String url, Object? minVersion})? keptUpdateLink(String? stored, int now) {
+  Object? v;
+  try {
+    v = jsonDecode(stored ?? '');
+  } catch (_) {
+    return null;
+  }
+  if (v is! Map) return null;
+  final url = v['url'];
+  final at = v['at'];
+  if (url is! String || url.isEmpty || at is! num || !at.isFinite) return null;
+  final age = now - at;
+  return age >= 0 && age < updateLinkTtlMs ? (url: url, minVersion: v['minVersion']) : null;
+}
+
 /// The words of the update sheet (book frame J15), for the sheet your app draws from [StraitLinks.onUpdateRequired].
 ({String title, String message, String update, String notNow}) updateSheetWords(String platform, {String? appName}) {
   final name = appName?.trim() ?? '';
