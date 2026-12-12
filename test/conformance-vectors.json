@@ -1,5 +1,5 @@
 {
-  "version": 18,
+  "version": 19,
   "generatedFrom": "sdk-react-native/src/core.ts",
   "constants": {
     "RESUME_WINDOW_MS": 2000,
@@ -15,7 +15,8 @@
       30
     ],
     "DAY_MS": 86400000,
-    "SCREEN_WINDOW_MS": 30000
+    "SCREEN_WINDOW_MS": 30000,
+    "UPDATE_LINK_TTL_MS": 86400000
   },
   "screenWidth": [
     {
@@ -3555,6 +3556,197 @@
         "at": "1800000000000"
       },
       "now": 1800000000001,
+      "expected": null
+    }
+  ],
+  "pendingUpdateLinkDue": [
+    {
+      "name": "new enough, same millisecond",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.10",
+      "now": 1800000000000,
+      "expected": "https://shop.example/p/trail-runner"
+    },
+    {
+      "name": "last millisecond of the day",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.10",
+      "now": 1800086399999,
+      "expected": "https://shop.example/p/trail-runner"
+    },
+    {
+      "name": "24 h after: expired",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.10",
+      "now": 1800086400000,
+      "expected": null
+    },
+    {
+      "name": "clock moved back (before the tap): nothing",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.10",
+      "now": 1799999999999,
+      "expected": null
+    },
+    {
+      "name": "still too old",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.9.9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "exactly the minimum, written longer",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.10.0",
+      "now": 1800000001000,
+      "expected": "https://shop.example/p/trail-runner"
+    },
+    {
+      "name": "newer",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.11",
+      "now": 1800000001000,
+      "expected": "https://shop.example/p/trail-runner"
+    },
+    {
+      "name": "newer major",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "10",
+      "now": 1800000001000,
+      "expected": "https://shop.example/p/trail-runner"
+    },
+    {
+      "name": "3.9 is older than 3.10 (numbers, not text)",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "longer version strings: 3.10.0.1 is newer than 3.10",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "3.10.0.1",
+      "now": 1800000001000,
+      "expected": "https://shop.example/p/trail-runner"
+    },
+    {
+      "name": "longer minimum: 3.10 is older than 3.10.0.1",
+      "stored": "{\"url\":\"https://shop.example/p/1\",\"at\":1800000000000,\"minVersion\":\"3.10.0.1\"}",
+      "appVersion": "3.10",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "suffix ignored: 3.10.1-beta is at least 3.10.1",
+      "stored": "{\"url\":\"https://shop.example/p/1\",\"at\":1800000000000,\"minVersion\":\"3.10.1\"}",
+      "appVersion": "3.10.1-beta",
+      "now": 1800000001000,
+      "expected": "https://shop.example/p/1"
+    },
+    {
+      "name": "app version unknown: nothing",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": null,
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "app version not numeric: nothing",
+      "stored": "{\"url\":\"https://shop.example/p/trail-runner\",\"at\":1800000000000,\"minVersion\":\"3.10\"}",
+      "appVersion": "nightly",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "minVersion not numeric: nothing",
+      "stored": "{\"url\":\"https://shop.example/p/1\",\"at\":1800000000000,\"minVersion\":\"beta\"}",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "custom scheme url kept as is",
+      "stored": "{\"url\":\"hilltop://p/trail-runner?ref=sms\",\"at\":1800000000000,\"minVersion\":\"2\"}",
+      "appVersion": "2.0",
+      "now": 1800000001000,
+      "expected": "hilltop://p/trail-runner?ref=sms"
+    },
+    {
+      "name": "bad JSON",
+      "stored": "{\"url\":",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "JSON null",
+      "stored": "null",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "JSON array",
+      "stored": "[]",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "empty (cleared)",
+      "stored": "",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "missing",
+      "stored": null,
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "url missing",
+      "stored": "{\"at\":1800000000000,\"minVersion\":\"3\"}",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "at missing",
+      "stored": "{\"url\":\"https://shop.example/p/1\",\"minVersion\":\"3\"}",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "minVersion missing",
+      "stored": "{\"url\":\"https://shop.example/p/1\",\"at\":1800000000000}",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "at as a string",
+      "stored": "{\"url\":\"https://shop.example/p/1\",\"at\":\"1800000000000\",\"minVersion\":\"3\"}",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "empty url",
+      "stored": "{\"url\":\"\",\"at\":1800000000000,\"minVersion\":\"3\"}",
+      "appVersion": "9",
+      "now": 1800000001000,
+      "expected": null
+    },
+    {
+      "name": "url not a string",
+      "stored": "{\"url\":42,\"at\":1800000000000,\"minVersion\":\"3\"}",
+      "appVersion": "9",
+      "now": 1800000001000,
       "expected": null
     }
   ]

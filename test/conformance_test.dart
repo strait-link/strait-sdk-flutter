@@ -21,16 +21,25 @@ void main() async {
     expect(installReferrerMax, c['INSTALL_REFERRER_MAX']);
     expect(userIdMax, c['USER_ID_MAX']);
     expect(screenWindowMs, c['SCREEN_WINDOW_MS']);
+    expect(updateLinkTtlMs, c['UPDATE_LINK_TTL_MS']);
     // B28 not on this branch: its constants are skipped by name, any other unknown constant still fails.
     const skipped = {'RETURN_DAYS', 'DAY_MS'};
     expect(c.keys.where((k) => !skipped.contains(k)), unorderedEquals([
       'RESUME_WINDOW_MS', 'TRANSIENT_PAUSE_MS', 'OPEN_QUEUE_MAX', 'OPEN_QUEUE_MAX_AGE_MS',
-      'ATTRIBUTION_WINDOW_MS', 'INSTALL_REFERRER_MAX', 'USER_ID_MAX', 'SCREEN_WINDOW_MS'
+      'ATTRIBUTION_WINDOW_MS', 'INSTALL_REFERRER_MAX', 'USER_ID_MAX', 'SCREEN_WINDOW_MS', 'UPDATE_LINK_TTL_MS'
     ]));
   });
 
-  test('vectors v18', () {
-    expect(v['version'], 18);
+  test('vectors v19', () {
+    expect(v['version'], 19);
+  });
+
+  group('pendingUpdateLinkDue (B30)', () {
+    for (final c in v['pendingUpdateLinkDue'] as List) {
+      test('${c['name']}', () {
+        expect(pendingUpdateLinkDue(c['stored'] as String?, c['appVersion'] as String?, c['now'] as int), c['expected']);
+      });
+    }
   });
 
   group('screenNote (B29)', () {
