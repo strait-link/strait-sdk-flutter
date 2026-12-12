@@ -180,11 +180,17 @@ class StraitLinks {
   final StraitClipboard? _clipboard;
   final String? Function()? _deviceClass;
   final String? _appVersion;
+
+  /// Ask first (DPDP / GDPR): true = send nothing until the person answers. While no answer is stored
+  /// the SDK is off (as after `setEnabled(false)`; a storage read that fails also counts as off); call
+  /// [setEnabled] true when they agree, false when they refuse. A stored answer always wins. Default
+  /// false: no answer means on.
+  final bool waitForConsent;
   bool _firstLaunch = false;
   /// A direct link arrived in this launch (B6: the first-launch check then stays quiet).
   bool _directArrived = false;
 
-  /// Opt-out switch, read from storage once; unreadable storage = the default (on), like every other read here.
+  /// Opt-out switch, read from storage once; unreadable storage = the default (on, or off with [waitForConsent]).
   bool? _enabled;
 
   /// B27: the [setUserId] value, in memory only and already hashed when it was an email or phone.
@@ -216,6 +222,7 @@ class StraitLinks {
     StraitClipboard? clipboard,
     String? Function()? deviceClass,
     String? appVersion,
+    this.waitForConsent = false,
   })  : _clipboard = clipboard,
         _deviceClass = deviceClass,
         _appVersion = appVersion,
@@ -361,14 +368,15 @@ class StraitLinks {
     unawaited(flushOpenReports());
   }
 
-  /// The opt-out switch's current value (see [setEnabled]).
+  /// The opt-out switch's current value (see [setEnabled] and [waitForConsent]).
   Future<bool> isEnabled() async {
     if (_enabled == null) {
       String? v;
       try {
         v = await _storage.get(_enabledKey);
       } catch (_) {}
-      _enabled ??= v != '0'; // a setEnabled() during the read wins
+      // A setEnabled() during the read wins. No answer (or unreadable): on, unless waiting for consent.
+      _enabled ??= v == '1' || (v != '0' && !waitForConsent);
     }
     return _enabled!;
   }
