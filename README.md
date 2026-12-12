@@ -278,6 +278,65 @@ Notes:
 - `flutter_timezone` 5.0 and later returns a `TimezoneInfo` (hence `.identifier`);
   4.x and earlier return the `String` itself, so drop `.identifier` there.
 
+### When the app is too old for a link
+
+Some links open pages your older app versions don't have. On the Dashboard **Apps** page, your developer sets the
+lowest app version that can open your links, for iPhone and Android apart. When a link opens an app older than
+that, the SDK does not put the link on `onLink` (the old app would land on the wrong page). It calls
+`onUpdateRequired` instead, at most once per app launch, with `appVersion`, `minVersion`, `storeUrl` (when the
+Apps page knows your App Store ID or package) and `url` (where the link goes). Pass `appVersion` to `StraitLinks`:
+without it the app is never "too old".
+
+`StraitLinks` is pure Dart and has no Navigator, so your app draws the sheet. Set the hook before `start()` (in
+the constructor, or right after it). This one slides up over your app with the standard words, a button to the
+App Store or Google Play, and "Not now" (it opens the store with
+[`url_launcher`](https://pub.dev/packages/url_launcher)):
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+strait.onUpdateRequired = (info) {
+  final store = info.storeUrl;
+  if (store == null) return; // no App Store ID / package on the Apps page yet
+  final w = updateSheetWords(defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android', appName: 'Hilltop Shoes');
+  // A closed app gets the link before runApp: wait for the first frame, like the onLink push above.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(w.title, style: Theme.of(sheet).textTheme.titleLarge, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text(w.message, textAlign: TextAlign.center),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  Navigator.pop(sheet);
+                  launchUrl(Uri.parse(store), mode: LaunchMode.externalApplication);
+                },
+                child: Text(w.update),
+              ),
+            ),
+            TextButton(onPressed: () => Navigator.pop(sheet), child: Text(w.notNow)),
+          ]),
+        ),
+      ),
+    );
+  });
+  WidgetsBinding.instance.scheduleFrame();
+};
+```
+
+Without the hook the SDK prints one debug line and shows nothing. Versions are compared by their leading numbers,
+part by part (3.9 is older than 3.10, 4 equals 4.0.0); a version that doesn't start with a number is never "too old".
+
 ### Your user on events (`setUserId`)
 
 ```dart

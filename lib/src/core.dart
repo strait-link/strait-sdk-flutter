@@ -708,3 +708,74 @@ String sha256Hex(String s) {
   }
   return h.map((v) => v.toRadixString(16).padLeft(8, '0')).join();
 }
+
+// ── J15: "please update the app" (engine ADR 0240) ─────────────────────────
+
+/// The leading numeric part of a version (`3.10.1-beta` → [3, 10, 1]), or null.
+List<int>? _versionParts(Object? v) {
+  final m = v is String ? RegExp(r'^\d+(\.\d+)*').firstMatch(v.trim()) : null;
+  return m?.group(0)!.split('.').map(int.parse).toList();
+}
+
+/// Compares two app versions by their leading numeric part, segment by segment as integers, a missing
+/// segment = 0 ("3.9" < "3.10", "4" == "4.0.0", "3.10.1-beta" == "3.10.1"). Negative, 0 or positive; null
+/// when either has no numeric start (an unknown version is never "too old").
+int? compareAppVersions(String? a, String? b) {
+  final x = _versionParts(a);
+  final y = _versionParts(b);
+  if (x == null || y == null) return null;
+  for (var i = 0; i < max(x.length, y.length); i++) {
+    final d = (i < x.length ? x[i] : 0) - (i < y.length ? y[i] : 0);
+    if (d != 0) return d;
+  }
+  return 0;
+}
+
+/// What [StraitLinks.onUpdateRequired] gets: this app is older than the workspace's minimum for this OS.
+class UpdateRequired {
+  /// The running app's version (the `appVersion` you gave [StraitLinks]).
+  final String appVersion;
+
+  /// The oldest version the workspace accepts (Dashboard, Apps page).
+  final String minVersion;
+
+  /// Where to update (App Store / Google Play), when the engine knows it.
+  final String? storeUrl;
+
+  /// Where the link goes (not delivered to onLink).
+  final String? url;
+
+  const UpdateRequired({required this.appVersion, required this.minVersion, this.storeUrl, this.url});
+}
+
+/// `appUpdate.<os>` of a link answer (/v1/resolve, /v1/lookup, /v1/match, /v1/referrer), or null. https store URLs only.
+({String minVersion, String? storeUrl})? replyAppUpdate(Object? appUpdate, String os) {
+  final e = appUpdate is Map ? appUpdate[os] : null;
+  if (e is! Map) return null;
+  final want = e['minVersion'];
+  if (want is! String || _versionParts(want) == null) return null;
+  final store = e['storeUrl'];
+  return (minVersion: want, storeUrl: store is String && store.startsWith('https://') ? store : null);
+}
+
+/// The update info when this app ([appVersion]) is older than the answer's minimum for [os]; else null.
+UpdateRequired? updateRequired(Object? appUpdate, String os, String? appVersion, String? url) {
+  final want = replyAppUpdate(appUpdate, os);
+  final app = versionFields(appVersion)['appVersion'];
+  final cmp = want == null ? null : compareAppVersions(app, want.minVersion);
+  if (cmp == null || cmp >= 0) return null;
+  return UpdateRequired(appVersion: app!, minVersion: want!.minVersion, storeUrl: want.storeUrl, url: url);
+}
+
+/// The words of the update sheet (book frame J15), for the sheet your app draws from [StraitLinks.onUpdateRequired].
+({String title, String message, String update, String notNow}) updateSheetWords(String platform, {String? appName}) {
+  final name = appName?.trim() ?? '';
+  return (
+    title: 'Update the app to see this',
+    message: name.isNotEmpty
+        ? 'This page needs a newer $name app. It takes about a minute.'
+        : 'This page needs a newer version of this app. It takes about a minute.',
+    update: platform == 'ios' ? 'Update in the App Store' : 'Update on Google Play',
+    notNow: 'Not now',
+  );
+}

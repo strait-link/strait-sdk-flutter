@@ -186,6 +186,13 @@ class StraitLinks {
   /// [setEnabled] true when they agree, false when they refuse. A stored answer always wins. Default
   /// false: no answer means on.
   final bool waitForConsent;
+
+  /// J15: the app is older than the minimum version the workspace set on the Dashboard Apps page for a link it
+  /// opened. The link is not put on [onLink] (the old app would land on the wrong page); this runs instead, at
+  /// most once per launch. Draw the update sheet here (README "When the app is too old for a link"): this
+  /// pure-Dart SDK has no Navigator, so when it is null it only prints a debug line. Needs `appVersion`.
+  void Function(UpdateRequired info)? onUpdateRequired;
+  bool _updatePrompted = false;
   bool _firstLaunch = false;
   /// A direct link arrived in this launch (B6: the first-launch check then stays quiet).
   bool _directArrived = false;
@@ -226,6 +233,7 @@ class StraitLinks {
     String? Function()? deviceClass,
     String? appVersion,
     this.waitForConsent = false,
+    this.onUpdateRequired,
   })  : _clipboard = clipboard,
         _deviceClass = deviceClass,
         _appVersion = appVersion,
@@ -468,7 +476,7 @@ class StraitLinks {
         rawUrl: raw, matched: matched, reason: matched ? null : (_str(json['reason']) ?? fallback),
         url: dest.url, path: dest.path, params: dest.params,
         linkId: _str(json['linkId']), ms: _now() - t0, at: t0,
-      ));
+      ), json['appUpdate']);
     }
     if (c.needsResolve && !on) return lookupOnly('disabled');
     // Web: a lookup only; a web open is counted only for a landing that carries a tap id (below).
@@ -513,7 +521,7 @@ class StraitLinks {
           rawUrl: raw, matched: matched, reason: reason,
           url: dest.url, path: dest.path, params: dest.params,
           linkId: linkId, ms: _now() - t0, at: t0,
-        ));
+        ), r.json['appUpdate']);
       } catch (_) {
         // Switched off while the resolve was out (F4): route the way an opted-out tap does.
         if (!await isEnabled()) return lookupOnly('disabled');
@@ -575,10 +583,12 @@ class StraitLinks {
     if (!quiet()) {
       _announce(LinkStart(id: id, kind: LinkKind.deferred, appState: AppStateAtLink.closed, at: t0));
     }
+    // J15: the matched answer's appUpdate (/v1/referrer or /v1/match).
+    Object? appUpdate;
     LinkEvent done(LinkEvent e) {
       if (quiet()) return e;
       if (record && e.matched) _lastLinkOpen = (openId: id, at: t0); // B29: the install's own link open
-      return _emit(e);
+      return _emit(e, appUpdate);
     }
     // No answer, 429 or 5xx = try again next launch (reported as 'network').
     Future<_Res> answered(String path, Map<String, dynamic> body) async {
@@ -612,6 +622,7 @@ class StraitLinks {
             if (installReferrer != null) 'installReferrer': installReferrer,
           });
           if (r.json['matched'] == true) {
+            appUpdate = r.json['appUpdate'];
             if (record) _noteTap(replyClickId(r.json['clickId'], clickId), t0);
             final dest = _destination(_str(r.json['longUrl']));
             return LinkEvent(
@@ -643,6 +654,7 @@ class StraitLinks {
         } catch (_) {}
       }
       final matched = r.json['matched'] == true;
+      appUpdate = r.json['appUpdate'];
       if (record && matched) _noteTap(replyClickId(r.json['clickId']), t0);
       final dest = _destination(matched ? _str(r.json['longUrl']) : null);
       return LinkEvent(
@@ -1012,7 +1024,27 @@ class StraitLinks {
     if (!_startCtl.isClosed) _startCtl.add(s);
   }
 
-  LinkEvent _emit(LinkEvent e) {
+  /// [appUpdate] = the engine answer's field (J15): a matched link this app is too old for is not delivered;
+  /// [onUpdateRequired] runs instead, once per launch.
+  LinkEvent _emit(LinkEvent e, [Object? appUpdate]) {
+    final update = e.matched ? updateRequired(appUpdate, platform, _appVersion, e.url) : null;
+    if (update != null) {
+      if (!_updatePrompted) {
+        final hook = onUpdateRequired;
+        if (hook == null) {
+          print('[strait] app ${update.appVersion} is older than ${update.minVersion}, which this link needs; '
+              'set StraitLinks.onUpdateRequired to show the update sheet');
+        } else {
+          try {
+            hook(update);
+          } catch (err) {
+            print('[strait] onUpdateRequired threw: $err');
+          }
+        }
+      }
+      _updatePrompted = true;
+      return e;
+    }
     _events.add(e);
     if (!_eventCtl.isClosed) _eventCtl.add(e);
     return e;

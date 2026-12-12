@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- J15 (engine ADR 0240): when a link answer (`/v1/resolve`, `/v1/lookup`, `/v1/match`, `/v1/referrer`) carries
+  `appUpdate.<ios|android>.minVersion` and the app's `appVersion` is older, the link is not put on `onLink`;
+  `StraitLinks.onUpdateRequired(UpdateRequired info)` runs instead, at most once per launch (no hook: one debug
+  line). New exports `UpdateRequired`, `compareAppVersions`, `updateSheetWords` (the sheet's words); README "When
+  the app is too old for a link" has the bottom sheet to paste.
 - New `StraitLinks(waitForConsent: true)` (DPDP / GDPR, ledger GAP-9): until the app stores an answer with
   `setEnabled`, the SDK behaves exactly as when it is off (`setEnabled(false)`: nothing recorded, nothing queued, no tap id kept,
   `isEnabled()` false); with the option, a storage read that fails also counts as off. A stored answer always wins.
