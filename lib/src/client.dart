@@ -386,10 +386,18 @@ class StraitLinks {
       final note = screenNote(name, last?.openId, last?.at, now);
       if (note == null) return;
       _lastLinkOpen = null; // one note per open
-      await _report({
+      final entry = {
         'type': 'screen', 'openId': note.openId, 'kind': 'screen', 'screen': note.screen,
         'platform': platform, 'at': now, ...versionFields(_appVersion),
+      };
+      // Never ahead of its open: while the open waits in the queue (offline), the note waits behind it.
+      final behind = await _serial(() async {
+        final q = await _readQueue();
+        if (!_holdsOpen(q, note.openId)) return false;
+        await _writeQueue(pruneOpenQueue([...q, entry], _now()));
+        return true;
       });
+      if (!behind) await _report(entry);
     } catch (_) {
       // never throws
     }
@@ -867,6 +875,10 @@ class StraitLinks {
     return status;
   }
 
+  /// B29: the queue still holds the open (any entry but a screen note) with this openId.
+  static bool _holdsOpen(List<Map<String, dynamic>> q, Object? openId) =>
+      q.any((r) => r['type'] != 'screen' && r['openId'] == openId);
+
   /// Open reports and events saved while offline, waiting to be sent (debugging).
   Future<int> pendingOpenReports() => _serial(() async => (await _readQueue()).length);
 
@@ -878,9 +890,11 @@ class StraitLinks {
         final queue = pruneOpenQueue(await _readQueue(), _now());
         final keep = <Map<String, dynamic>>[];
         var stop = false;
-        for (final rep in queue) {
+        for (var i = 0; i < queue.length; i++) {
+          final rep = queue[i];
           // Once one gets no answer, a 429 or a 5xx, keep the rest for later.
-          if (stop) {
+          // B29: a screen note waits while its open is still queued.
+          if (stop || (rep['type'] == 'screen' && _holdsOpen([...keep, ...queue.skip(i + 1)], rep['openId']))) {
             keep.add(rep);
             continue;
           }

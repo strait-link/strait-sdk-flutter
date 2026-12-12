@@ -13,6 +13,8 @@
   report. Names: 1 to 64 of letters, digits and `_ . : / -`; anything else sends nothing. Nothing while switched
   off or waiting for consent, nothing on the web. Engines without it answer 400, which ends the note. Conformance
   vectors v18 (`screenNote`; `returnNote` exempt: B28 not on this branch).
+  The note waits behind its open when that open is still queued offline: it is not sent now, and a flush sends
+  it only after its open has left the queue (R1, shared-spec e14092e).
 
 ## 0.10.10 (10 Dec 2026)
 

@@ -322,7 +322,8 @@ void initState() {
 The SDK attaches the name to the last link open it reported (a direct link or a matched install) and sends it
 once (contract B29): a second call for the same open, a call more than 30 s later, or a call with no link open
 sends nothing. A name is 1 to 64 characters of letters, digits and `_ . : / -` (no spaces, nothing else, not
-trimmed); any other name sends nothing. Offline or busy, it is saved and retried like an open report. Nothing
+trimmed); any other name sends nothing. Offline or busy, it is saved and retried like an open report, and it
+waits behind its open when that open is still queued offline (never sent ahead of it). Nothing
 while Strait is switched off or waiting for consent, and nothing on the web. Never throws. The dashboard then
 shows the open reached that screen, not only the app.
 
