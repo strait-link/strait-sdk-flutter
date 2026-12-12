@@ -7,6 +7,12 @@
   `isEnabled()` false); with the option, a storage read that fails also counts as off. A stored answer always wins.
   `setEnabled(true)` runs the first-launch check skipped while waiting. Default `false`: unchanged. README "Ask first
   (DPDP / GDPR)", ADR 0001 amendment 12 Dec 2026. Same option in every Strait SDK.
+- `strait.screenShown(name)` (contract B29, shared-spec ADR 0013): call it on the screen your router opened for a
+  link, within 30 s of the open. The SDK sends one note per link open (`POST /v1/open {kind: "screen", screen,
+  openId}` of the last direct or matched deferred open, kept in memory only), saved and retried like an open
+  report. Names: 1 to 64 of letters, digits and `_ . : / -`; anything else sends nothing. Nothing while switched
+  off or waiting for consent, nothing on the web. Engines without it answer 400, which ends the note. Conformance
+  vectors v18 (`screenNote`; `returnNote` exempt: B28 not on this branch).
 
 ## 0.10.10 (10 Dec 2026)
 

@@ -301,6 +301,31 @@ too; prefix it (`u_12345678`) to keep it readable. Ids longer than 128 character
 characters are not sent (and clear the previous one). Anyone with your publishable key can send any
 `userId`, so treat it as a claim, like revenue sent from the app.
 
+### Confirm the screen a link opened
+
+Strait can see that your app received a link, but not which screen your router then showed. Tell it, on the
+screen you opened for the link, within 30 seconds of the open:
+
+```dart
+strait.onLink.listen((e) {
+  if (e.path?.startsWith('/p/') ?? false) navigator.pushNamed('/product', arguments: e.path!.substring(3));
+});
+
+// in the product screen's State
+@override
+void initState() {
+  super.initState();
+  strait.screenShown('ProductScreen');
+}
+```
+
+The SDK attaches the name to the last link open it reported (a direct link or a matched install) and sends it
+once (contract B29): a second call for the same open, a call more than 30 s later, or a call with no link open
+sends nothing. A name is 1 to 64 characters of letters, digits and `_ . : / -` (no spaces, nothing else, not
+trimmed); any other name sends nothing. Offline or busy, it is saved and retried like an open report. Nothing
+while Strait is switched off or waiting for consent, and nothing on the web. Never throws. The dashboard then
+shows the open reached that screen, not only the app.
+
 ### Reinstalls and backups (`installTime`, contract B6a)
 
 Android backs up app storage (Auto Backup, on by default) and puts it back when the app is installed
@@ -525,8 +550,8 @@ carry no query or fragment except `utm_source`, `reportUrl`; expired remembered
 taps are deleted, `staleTap`) · B19 (iPhone paste handoff, chosen in the dashboard at runtime,
 `parseHandoffUrl`, `/v1/handoff/claim`, `claimHandoff`) · B22 (old Firebase
 page.link links: short → `/v1/resolve`, long → `link=` read on the device) · B23
-(`doctor()` setup check, `doctorFindings`) · B27 (`setUserId`, `userIdField`). Both
-shared vector files (conformance v14) are asserted in `dart test`.
+(`doctor()` setup check, `doctorFindings`) · B27 (`setUserId`, `userIdField`) · B29 (`screenShown`, `screenNote`). Both
+shared vector files (conformance v18; `returnNote` exempt: B28 not on this branch) are asserted in `dart test`.
 
 ## iPhone deferred links (opt-in): you choose the method (B19)
 
