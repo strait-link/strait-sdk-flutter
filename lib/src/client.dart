@@ -140,6 +140,7 @@ const _tapKey = 'strait.lastTap';
 const _installTimeKey = 'strait.installTime';
 const _enabledKey = 'strait.enabled';
 const _installTapKey = 'strait.installTap';
+const _pushTokenKey = 'strait.pushToken';
 
 /// The engine calls that record an app open or install get `appVersion` + `sdkVersion` (td2-23) at send
 /// time. Not /v1/open: an open report is stamped when it is made, so one saved offline and sent after an
@@ -349,8 +350,29 @@ class StraitLinks {
   /// no tap id), so it still routes (`reason: 'disabled'` only if that lookup fails). Back on: sending resumes, and a first-launch
   /// check skipped while off runs now. Never throws.
   Future<void> setEnabled(bool enabled) async {
+    // B33: before going quiet, ask the engine to forget this phone's push token (once, best effort).
+    String? pushed;
+    if (!enabled && _enabled != false) {
+      try {
+        pushed = await _storage.get(_pushTokenKey);
+      } catch (_) {}
+    }
     _enabled = enabled;
     if (!enabled) _userId = null;
+    if (pushed != null && pushed.isNotEmpty) {
+      String? token;
+      try {
+        final v = jsonDecode(pushed);
+        token = v is Map && v['token'] is String ? v['token'] as String : null;
+      } catch (_) {}
+      if (token != null && token.isNotEmpty && (platform == 'ios' || platform == 'android')) {
+        try {
+          // lookupOnly = true: the one call that may leave while switching off (it deletes, records nothing).
+          await _call('POST', '/v1/push-token', {'publishableKey': publishableKey, 'platform': platform, 'token': token, 'forget': true}, true);
+        } catch (_) {}
+      }
+      await _write(_pushTokenKey, '');
+    }
     try {
       await _storage.set(_enabledKey, enabled ? '1' : '0');
     } catch (_) {}
@@ -397,6 +419,39 @@ class StraitLinks {
         if (!on && _userId == field) _userId = null;
       }));
     }
+  }
+
+  /// Uninstall tracking (contract B33, off until your workspace turns it on): pass your app's push
+  /// token, every launch and whenever it changes. Android: the FCM registration token
+  /// (`FirebaseMessaging.instance.getToken()`); iPhone: the APNs device token in hex
+  /// (`FirebaseMessaging.instance.getAPNSToken()`). Sent at most once a day or when it changes, with the
+  /// install's tap, never while switched off. Strait then sends one silent push a day: check incoming
+  /// messages with [isUninstallCheck] and show nothing for it. Never throws.
+  Future<void> setPushToken(String token) async {
+    token = token.trim();
+    if (token.isEmpty || (platform != 'ios' && platform != 'android') || !await isEnabled()) return;
+    final now = _now();
+    String? stored;
+    String? tap;
+    try {
+      stored = await _storage.get(_pushTokenKey);
+      tap = await _storage.get(_installTapKey);
+    } catch (_) {}
+    final due = pushTokenDue(stored, token, now);
+    if (!due.send) return;
+    final clickId = installTapClickId(tap);
+    try {
+      final r = await _call('POST', '/v1/push-token', {
+        'publishableKey': publishableKey,
+        'platform': platform,
+        'token': token,
+        if (due.previousToken != null) 'previousToken': due.previousToken,
+        if (clickId != null) 'clickId': clickId,
+        ...versionFields(_appVersion),
+      });
+      // Kept only after the engine took it (and only while still on); a failure retries at the next call.
+      if (r.ok && _enabled != false) await _write(_pushTokenKey, pushTokenValue(token, now));
+    } catch (_) {}
   }
 
   Future<void> _setFlag() => _write(_deferredFlag, '1');

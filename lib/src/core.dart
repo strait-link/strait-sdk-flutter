@@ -728,3 +728,39 @@ String sha256Hex(String s) {
   }
   return h.map((v) => v.toRadixString(16).padLeft(8, '0')).join();
 }
+
+/// B33: storage value of the last push token sent (key `strait.pushToken`).
+String pushTokenValue(String token, num at) => jsonEncode({'token': token, 'at': at});
+
+/// B33: whether [token] should be sent at [now], and the token it replaces. Sent when it differs from the
+/// last one sent, or that send is 24 hours old or more (at most one request a day keeps the engine's
+/// "last seen" fresh).
+({bool send, String? previousToken}) pushTokenDue(String? stored, String token, num now) {
+  Object? last;
+  try {
+    last = stored == null || stored.isEmpty ? null : jsonDecode(stored);
+  } catch (_) {
+    last = null;
+  }
+  final lastToken = last is Map && last['token'] is String && (last['token'] as String).isNotEmpty ? last['token'] as String : null;
+  final at = last is Map && last['at'] is num && (last['at'] as num).isFinite ? last['at'] as num : null;
+  if (lastToken != token) return (send: true, previousToken: lastToken);
+  return (send: at == null || now < at || now - at >= dayMs, previousToken: null);
+}
+
+/// B33: the data key of the engine's daily silent push (uninstall tracking).
+const uninstallCheckKey = 'strait_uninstall_check';
+
+/// B33: true for the daily uninstall-check silent message: the app shows nothing for it.
+bool isUninstallCheck(Map<String, dynamic>? data) => data != null && data.containsKey(uninstallCheckKey);
+
+/// B33: the install tap's id from `strait.installTap` (B28), or null.
+String? installTapClickId(String? stored) {
+  try {
+    final tap = stored == null || stored.isEmpty ? null : jsonDecode(stored);
+    final id = tap is Map ? tap['clickId'] : null;
+    return id is String && _clickIdRe.hasMatch(id) ? id.toLowerCase() : null;
+  } catch (_) {
+    return null;
+  }
+}

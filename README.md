@@ -399,6 +399,22 @@ If your app asks for consent first (for example under India's DPDP Act or a GDPR
 Links that carry their own destination still reach `onLink`. A Strait short link is looked up through the engine's `/v1/lookup`, which records nothing (no tap, no open, no tap id), so it still opens the right screen; only if that lookup fails (offline) does it come back `matched: false, reason: 'disabled'`. Whether you need consent, and for what, is a question for your own legal advice.
 The legacy `resolveDeferredLink` honours the same switch when you pass it the same `storage`: while off it sends nothing (no install) and returns `MatchResult.none`.
 
+## Uninstall tracking (off by default)
+
+Strait can tell you which installs were removed, per link and campaign, through the `app.uninstalled` webhook. It is off until a workspace owner or admin turns it on with your own push keys (`PUT /v1/uninstall-tracking`: the Firebase service account for Android, the APNs `.p8` key for iPhone). Then pass the app's push token every launch and whenever it changes:
+
+```dart
+import 'package:firebase_messaging/firebase_messaging.dart';
+
+final fm = FirebaseMessaging.instance;
+final token = Platform.isIOS ? await fm.getAPNSToken() : await fm.getToken(); // iPhone: the APNs token in hex
+if (token != null) await links.setPushToken(token);
+fm.onTokenRefresh.listen((t) { if (!Platform.isIOS) links.setPushToken(t); });
+FirebaseMessaging.onMessage.listen((m) { if (isUninstallCheck(m.data)) return; /* your own messages */ });
+```
+
+The SDK sends the token at most once a day (or when it changes) with the install's tap, never while switched off; `setEnabled(false)` asks Strait to forget it. Strait then sends one silent push a day (data key `strait_uninstall_check`, nothing shown); when Google or Apple answer that the app is gone, the webhook goes out. Expect a delay of one to several days: a phone that stays offline is only found when it comes back.
+
 ## Check your setup (doctor)
 
 Most "the link opens the browser, not the app" reports are setup: the app isn't listed for your link

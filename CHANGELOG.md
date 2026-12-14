@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Uninstall tracking (contract B33, shared-spec ADR 0017, engine ADR 0271; off until the workspace turns it on):
+  `setPushToken(token)` sends the app's push token to `POST /v1/push-token` with the install tap, at most once a day
+  or when it changes, never while switched off; `setEnabled(false)` asks the engine to forget it (`forget: true`).
+  `isUninstallCheck(data)` / `uninstallCheckKey` mark the daily silent push so the app shows nothing.
 - "Came back" notes (contract B28, shared-spec ADR 0012): the SDK keeps the tap id of the link that brought the
   install (`strait.installTap`, written once by the install's first open) and sends at most three notes per install,
   ever: on day 1, 7 and 30 after the install, the first time the app starts or comes to the front that day
