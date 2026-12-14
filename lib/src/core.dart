@@ -12,7 +12,10 @@ enum LinkRoute {
   customScheme('custom_scheme'),
   installReferrer('install_referrer'),
   fingerprint('fingerprint'),
-  clipboard('clipboard');
+  clipboard('clipboard'),
+
+  /// The app opened from a push notification that carried the link ([StraitLinks.handlePushOpen], B32).
+  push('push');
 
   const LinkRoute(this.value);
 

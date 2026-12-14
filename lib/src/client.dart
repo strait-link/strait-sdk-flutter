@@ -182,11 +182,16 @@ class StraitLinks {
   final StraitClipboard? _clipboard;
   final String? Function()? _deviceClass;
   final String? _appVersion;
+
+  /// Consent first (contract B31, shared-spec ADR 0015): `true` = no answer stored yet reads as off, so
+  /// nothing about the device or the person is sent until the app calls [setEnabled] true.
+  final bool waitForConsent;
   bool _firstLaunch = false;
   /// A direct link arrived in this launch (B6: the first-launch check then stays quiet).
   bool _directArrived = false;
 
-  /// Opt-out switch, read from storage once; unreadable storage = the default (on), like every other read here.
+  /// Opt-out switch, read from storage once. Nothing stored (or unreadable storage) = the default: on, or
+  /// off until consent with [waitForConsent] (B31).
   bool? _enabled;
 
   /// B27: the [setUserId] value, in memory only and already hashed when it was an email or phone.
@@ -218,6 +223,7 @@ class StraitLinks {
     StraitClipboard? clipboard,
     String? Function()? deviceClass,
     String? appVersion,
+    this.waitForConsent = false,
   })  : _clipboard = clipboard,
         _deviceClass = deviceClass,
         _appVersion = appVersion,
@@ -348,7 +354,8 @@ class StraitLinks {
   /// tap are deleted. A link that carries its own destination still reaches
   /// [onLink]; a short link is looked up through /v1/lookup, which records nothing (no tap, no open,
   /// no tap id), so it still routes (`reason: 'disabled'` only if that lookup fails). Back on: sending resumes, and a first-launch
-  /// check skipped while off runs now. Never throws.
+  /// check skipped while off runs now. Never throws. With [waitForConsent], `setEnabled(true)` is the
+  /// consent call (B31).
   Future<void> setEnabled(bool enabled) async {
     // B33: before going quiet, ask the engine to forget this phone's push token (once, best effort).
     String? pushed;
@@ -399,7 +406,7 @@ class StraitLinks {
       try {
         v = await _storage.get(_enabledKey);
       } catch (_) {}
-      _enabled ??= v != '0'; // a setEnabled() during the read wins
+      _enabled ??= v == null ? !waitForConsent : v != '0'; // a setEnabled() during the read wins
     }
     return _enabled!;
   }
@@ -467,8 +474,17 @@ class StraitLinks {
   Future<LinkEvent> handleUrl(String raw, {AppStateAtLink? appState}) =>
       _handleUrl(raw, appState, false);
 
-  Future<LinkEvent> _handleUrl(String raw, AppStateAtLink? appState, bool firstLaunch) async {
+  /// The person tapped a push notification that carries a link (contract B32): call this from your
+  /// notification-tap handler with that link (a Strait short link, or any link your app routes), instead of
+  /// handing it to the OS. It routes like any link ([onLink]) and Strait records the app open with route
+  /// `push`, joined to the link's tap. [launched]: the tap launched the app (it was closed). Never throws.
+  Future<LinkEvent> handlePushOpen(String url, {bool launched = false}) =>
+      _handleUrl(url, launched ? AppStateAtLink.closed : null, false, push: true);
+
+  Future<LinkEvent> _handleUrl(String raw, AppStateAtLink? appState, bool firstLaunch, {bool push = false}) async {
     _directArrived = true;
+    // B32: an open from a push notification keeps the route `push` wherever the OS route would go.
+    final linkRoute = push ? LinkRoute.push : LinkRoute.appLink;
     final t0 = _now();
     final state = appState ?? _tracker.classify(t0);
     final id = newOpenId(t0);
@@ -477,7 +493,7 @@ class StraitLinks {
     final c = classifyUrl(raw, _linkHosts);
     if (c == null) {
       return _emit(LinkEvent(
-        id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
+        id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
         rawUrl: raw, matched: false, reason: 'invalid_url', ms: _now() - t0, at: t0,
       ));
     }
@@ -493,7 +509,7 @@ class StraitLinks {
       final matched = json['matched'] == true;
       final dest = _destination(matched ? _str(json['longUrl']) : null);
       return _emit(LinkEvent(
-        id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
+        id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
         rawUrl: raw, matched: matched, reason: matched ? null : (_str(json['reason']) ?? fallback),
         url: dest.url, path: dest.path, params: dest.params,
         linkId: _str(json['linkId']), ms: _now() - t0, at: t0,
@@ -508,7 +524,7 @@ class StraitLinks {
       // B18: only host + path (+ utm_source) leave the device or reach storage.
       final sent = reportUrl(raw);
       final base = <String, dynamic>{
-        'openId': id, 'kind': 'direct', 'route': 'app_link', 'appState': state.name,
+        'openId': id, 'kind': 'direct', 'route': linkRoute.value, 'appState': state.name,
         'platform': platform, 'url': sent, 'matched': false, 'firstLaunch': firstLaunch, 'at': t0,
         ...versionFields(_appVersion),
       };
@@ -521,6 +537,7 @@ class StraitLinks {
           'appState': state.name,
           'firstLaunch': firstLaunch,
           'at': t0,
+          if (push) 'route': 'push',
           ..._deviceClassField(),
         });
         final matched = r.json['matched'] == true;
@@ -537,7 +554,7 @@ class StraitLinks {
         }
         final dest = _destination(matched ? _str(r.json['longUrl']) : null);
         return _emit(LinkEvent(
-          id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
+          id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
           rawUrl: raw, matched: matched, reason: reason,
           url: dest.url, path: dest.path, params: dest.params,
           linkId: linkId, ms: _now() - t0, at: t0,
@@ -547,7 +564,7 @@ class StraitLinks {
         if (!await isEnabled()) return lookupOnly('disabled');
         unawaited(_enqueue({...base, 'reason': 'network'}));
         return _emit(LinkEvent(
-          id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
+          id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
           rawUrl: raw, matched: false, reason: 'network', ms: _now() - t0, at: t0,
         ));
       }
@@ -560,7 +577,7 @@ class StraitLinks {
     if (on && (!_onWeb || c.clickId != null)) {
       // Navigation never waits for the report.
       unawaited(_report({
-        'openId': _onWeb ? 'web-${c.clickId}' : id, 'kind': 'direct', 'route': c.route.value,
+        'openId': _onWeb ? 'web-${c.clickId}' : id, 'kind': 'direct', 'route': push ? 'push' : c.route.value,
         'appState': state.name, 'platform': _onWeb ? 'web' : platform,
         'url': c.url == null ? null : reportUrl(c.url!),
         if (c.clickId != null) 'clickId': c.clickId,
@@ -569,7 +586,7 @@ class StraitLinks {
       }));
     }
     return _emit(LinkEvent(
-      id: id, kind: LinkKind.direct, route: c.route, appState: state, rawUrl: raw,
+      id: id, kind: LinkKind.direct, route: push ? LinkRoute.push : c.route, appState: state, rawUrl: raw,
       matched: true, url: c.url, path: c.path, params: c.params, ms: _now() - t0, at: t0,
     ));
   }
