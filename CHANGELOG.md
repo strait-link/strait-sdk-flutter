@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Uninstall tracking (contract B33, shared-spec ADR 0017, engine ADR 0271; off until the workspace turns it on):
+  `setPushToken(token)` sends the app's push token to `POST /v1/push-token` with the install tap, at most once a day
+  or when it changes, never while switched off; `setEnabled(false)` asks the engine to forget it (`forget: true`).
+  `isUninstallCheck(data)` / `uninstallCheckKey` mark the daily silent push so the app shows nothing.
 - `handlePushOpen(url, launched: …)` (contract B32, shared-spec ADR 0016, engine ADR 0270): call it from your
   notification-tap handler with the push's link. It routes like any link and reports the open with route `push`
   (`/v1/resolve` for a short link, else `/v1/open`; queued and retried like every open), joined to the link's tap.
