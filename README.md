@@ -393,6 +393,27 @@ The tap is recorded with `sent_to = store_sheet` and is not billed while
 the store sheet is new. It works only where your app is the host: a link tapped inside another
 company's app can't open a store sheet there.
 
+## Opens from push notifications (`handlePushOpen`, contract B32)
+
+Put a Strait link in your push (for example `https://<your-handle>.strait.link/cart?utm_source=push`) and, when the
+person taps the notification, hand that link to Strait instead of opening it yourself:
+
+```dart
+// firebase_messaging shown; any push package works the same way.
+FirebaseMessaging.onMessageOpenedApp.listen((m) {
+  final link = m.data['link'];
+  if (link is String) links.handlePushOpen(link);
+});
+final first = await FirebaseMessaging.instance.getInitialMessage();
+if (first?.data['link'] is String) links.handlePushOpen(first!.data['link'] as String, launched: true);
+```
+
+It routes like any link (your `onLink` listener gets it, with `route == LinkRoute.push`), and Strait records the app
+open as a push open joined to the link's tap, so push campaigns show up in your dashboard next to every other link,
+and later `trackEvent` revenue joins that tap. `launched: true` says the tap launched the app (it was closed). Call
+it for the notification's link only, not `launchUrl` as well, or the open counts twice. Nothing is sent while
+switched off (the link still routes). `LinkRoute` gains `push`: an exhaustive `switch` on it needs that case.
+
 ## User consent / opt-out
 
 If your app asks for consent first (for example under India's DPDP Act or a GDPR consent flow in the EU), call `await links.setEnabled(false)` until the person agrees: Strait then sends no open reports or events, does no install matching, and deletes reports waiting on the device (and the install tap behind the day 1 / 7 / 30 "came back" notes, which then never resume). The choice is kept across launches in your `storage`; `setEnabled(true)` turns it back on (default: on) and `isEnabled()` reads it.
