@@ -33,7 +33,7 @@ A tap opens the exact screen, and every link open and install is recorded in you
 Deep linking for Flutter: verified links and custom schemes open the right
 screen, and deferred links survive the install (the user taps your link,
 installs the app, and lands on the right screen). On iPhone the method is
-your choice in Dashboard → Settings → iPhone installs (device matching, paste
+your choice in your developer page → Health (device matching, paste
 handoff, both, or neither), read from Strait at runtime; device matching is off
 by default for new workspaces, and iPhone install matching is opt-in (see below).
 iPhone links (Universal Links) are live.
@@ -45,14 +45,14 @@ signature that drifts from the other languages fails the build.
 
 ## Set it up with one command
 
-The 5-minute path. In your app's folder (Flutter; Node 18.17 or newer, nothing to install first), with the publishable key from **Dashboard → Get started**:
+The 5-minute path. In your app's folder (Flutter; Node 18.17 or newer, nothing to install first), with the publishable key from **your developer page → Keys**:
 
 ```sh
 npx @straitlink/cli init --key st_pub_live_… --host <your-handle>.strait.link --dry-run   # show what it will write
 npx @straitlink/cli init --key st_pub_live_… --host <your-handle>.strait.link             # write it
 ```
 
-It finds your app from its files, writes `lib/links.dart` with your key, link address and an `onLink` handler, and prints what's left for you: the install command, the Android intent filters, the iPhone Associated Domains entry and what to fill in under **Dashboard → Apps & stores**. It never edits your existing files. Then check that your link domain lists your app:
+It finds your app from its files, writes `lib/links.dart` with your key, link address and an `onLink` handler, and prints what's left for you: the install command, the Android intent filters, the iPhone Associated Domains entry and what to fill in under **step 2 of your developer page**. It never edits your existing files. Then check that your link domain lists your app:
 
 ```sh
 npx @straitlink/cli doctor --host <your-handle>.strait.link --android <your.package> --ios <your.bundle.id>
@@ -75,7 +75,7 @@ curl -s https://<your-handle>.strait.link/v1/resolve -H 'Content-Type: applicati
   -d '{"publishableKey":"st_pub_live_…","url":"https://<your-handle>.strait.link/summer","platform":"android"}'
 ```
 
-**You should see:** `{"matched":true,"longUrl":"https://shop.example.com/product/42",…}`. The key comes from **Dashboard → Get started** and is safe in apps. `"reason":"not_found"` means the key is from another workspace or the path is wrong. The check counts as one tap in **Dashboard → Analytics**.
+**You should see:** `{"matched":true,"longUrl":"https://shop.example.com/product/42",…}`. The key comes from **your developer page → Keys** and is safe in apps. `"reason":"not_found"` means the key is from another workspace or the path is wrong. The check counts as one tap in **Dashboard → Analytics**.
 
 **3. Wire it.** Paste `startStrait()` from [Use](#use-recommended-straitlinks) with your key and link address, and call it in `main()` before `runApp`. For Android release builds, add the [internet permission](#install) to `android/app/src/main/AndroidManifest.xml`. The [Flutter guide](https://straitlink.in/docs/sdks/flutter/) shows the phone setup and an `adb` command that should print the link's path.
 
@@ -85,7 +85,7 @@ curl -s https://<your-handle>.strait.link/v1/resolve -H 'Content-Type: applicati
 |---|---|---|
 | Android: direct links and deferred links | ● Live | App Links, custom schemes, Play Install Referrer. |
 | iPhone links (Universal Links) | ● Live | The links themselves (Apple's Universal Links plus our association file) were proven on a real iPhone with the Swift reference app on 21 Oct 2026. This SDK's iOS glue is covered by unit tests and hasn't run on a real iPhone. |
-| iPhone: install matching (deferred links) | Opt-in | Off until you choose it. Proven on iPhone simulators; the real-iPhone run waits on our App Store listing. Your choice in Dashboard → Settings → iPhone installs: device matching, paste handoff, both or neither, read from Strait at runtime. Device matching is off by default. iPhone matches are labelled Estimated until measured. |
+| iPhone: install matching (deferred links) | Opt-in | Off until you choose it. Proven on iPhone simulators; the real-iPhone run waits on our App Store listing. Your choice in your developer page → Health: device matching, paste handoff, both or neither, read from Strait at runtime. Device matching is off by default. iPhone matches are labelled Estimated until measured. |
 | Flutter web | New | Same code. There is no install on the web, so no deferred check runs and no visit counts as an install; a link in the page URL (`AppLinks().getInitialLink()`) opens and reaches `onLink`. Web opens are counted only for landings from a Strait tap (the URL carries `strait_click`), one per tap, and those attribute events; a short link handed to `handleUrl` on the web is looked up through `/v1/lookup` and counts nothing; needs engine with web tap ids. The test suite runs in Chrome (dart2js and dart2wasm) in CI. |
 | Store sheet: the store inside your app | New | Keeps the deep link through the install. On iPhone it needs your app's App Store ID. |
 | Published on pub.dev | ● Live | `dart pub add strait_sdk` (Flutter: `flutter pub add strait_sdk`). |
@@ -177,7 +177,7 @@ Future<StraitLinks> startStrait() async {
   WidgetsFlutterBinding.ensureInitialized();
   final timezone = (await FlutterTimezone.getLocalTimezone()).identifier; // IANA, e.g. Asia/Kolkata
   final strait = StraitLinks(
-    publishableKey: 'st_pub_live_…', // Dashboard → Get started
+    publishableKey: 'st_pub_live_…', // your developer page → Keys
     endpoint: 'https://<your-handle>.strait.link',
     linkHosts: const ['links.yourbrand.com'], // extra custom domains (coming soon), if any
     platform: kIsWeb
@@ -494,7 +494,7 @@ final result = await resolveDeferredLink(
 if (result.matched && result.longUrl != null) { /* route */ }
 ```
 
-> **Publishable key:** Dashboard → Get started → Publishable key (`st_pub_live_…`).
+> **Publishable key:** Your developer page → Keys → Your app key (`st_pub_live_…`).
 > It's safe to include in your app. Never put your secret key (`st_live_…`) in an app.
 
 > **Timezone:** the signature needs the IANA name (e.g. `Asia/Kolkata`). Get it
@@ -534,7 +534,7 @@ How iPhone install matching works, what it uses and how long it is kept:
 https://straitlink.in/docs/iphone-install-matching/
 
 On iPhone, **you (the workspace owner) choose** how a link tapped before the
-install reaches the app, in Dashboard → Settings → **iPhone installs**. There
+install reaches the app, in your developer page → **Health**. There
 are two switches, and any combination works:
 
 | Device matching | Paste handoff | What happens on the first launch |
