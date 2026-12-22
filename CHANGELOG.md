@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.10.11 (22 Dec 2026)
+
+- `strait.screenShown(name)` (contract B29, shared-spec ADR 0013): call it on the screen your router opened for a
+  link, within 30 s of the open. The SDK sends one note per link open (`POST /v1/open {kind: "screen", screen,
+  openId}` of the last direct or matched deferred open, kept in memory only), saved and retried like an open
+  report. Names: 1 to 64 of letters, digits and `_ . : / -`; anything else sends nothing. Nothing while switched
+  off or waiting for consent (`waitForConsent`), nothing on the web. Engines without it answer 400, which ends the
+  note. The note never goes ahead of its open: it waits while the open is being sent, and queues behind it when the
+  open is still queued offline (R1, shared-spec e14092e, b9ba8a2).
+- "Please update the app" (J15, engine ADR 0240; contract B30, shared-spec ADR 0014): when a link answer
+  (`/v1/resolve`, `/v1/lookup`, `/v1/match`, `/v1/referrer`) carries `appUpdate.<ios|android>.minVersion` and the
+  app's `appVersion` is older, the link is not put on `onLink`; `StraitLinks.onUpdateRequired(UpdateRequired info)`
+  runs instead, for every held-back link (no hook: one debug line per launch). The link is kept on the device for a
+  day (`strait.pendingUpdateLink`, newest wins): the next `start()` after the update, within 24 hours, puts it on
+  `onLink` once, reported as a direct link open. Nothing is saved while off or waiting for consent;
+  `setEnabled(false)` deletes it. Off unless the workspace sets a minimum app version: the engine sends no
+  `appUpdate` otherwise. New exports `UpdateRequired`, `compareAppVersions`, `updateSheetWords`; README "When the app
+  is too old for a link" has the bottom sheet to paste.
+- Conformance vectors v19 (`screenNote`, `pendingUpdateLinkDue`, `SCREEN_WINDOW_MS`, `UPDATE_LINK_TTL_MS`).
+
 ## 0.10.10 (22 Dec 2026)
 
 - Docs: iPhone install matching is live (proven on a real iPhone 13, iOS 26.1, 22 Dec 2026) and stays off by

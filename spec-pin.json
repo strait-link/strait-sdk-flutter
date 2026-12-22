@@ -1,5 +1,5 @@
 {
-  "specCommit": "0fafa00",
+  "specCommit": "e9e86c8",
   "files": {
     "signature": {
       "path": "test/signature-vectors.json",
@@ -7,7 +7,7 @@
     },
     "conformance": {
       "path": "test/conformance-vectors.json",
-      "sha256": "9105b1fd756bc1d4af3ba546f140e87980f69f9d144a5d30bb2c8f9fdf57cb6a"
+      "sha256": "cb1e0e43a8bcdaf1defbd1cb0059bad4ee48647d6a4b4b860804679e97101f82"
     }
   },
   "conformanceTest": "test/conformance_test.dart"

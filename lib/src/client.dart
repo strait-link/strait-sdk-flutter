@@ -141,6 +141,8 @@ const _installTimeKey = 'strait.installTime';
 const _enabledKey = 'strait.enabled';
 const _installTapKey = 'strait.installTap';
 const _pushTokenKey = 'strait.pushToken';
+/// F43-1 (B30): the link the update gate withheld, `{url, at, minVersion}`, delivered after the update (24 h).
+const _updateLinkKey = 'strait.pendingUpdateLink';
 
 /// The engine calls that record an app open or install get `appVersion` + `sdkVersion` (td2-23) at send
 /// time. Not /v1/open: an open report is stamped when it is made, so one saved offline and sent after an
@@ -186,6 +188,23 @@ class StraitLinks {
   /// Consent first (contract B31, shared-spec ADR 0015): `true` = no answer stored yet reads as off, so
   /// nothing about the device or the person is sent until the app calls [setEnabled] true.
   final bool waitForConsent;
+
+  /// J15: the app is older than the minimum version the workspace set on the Dashboard Apps page for a link it
+  /// opened. The link is not put on [onLink] (the old app would land on the wrong page); this runs instead, for
+  /// every such link. Draw the update sheet here (README "When the app is too old for a link"): this
+  /// pure-Dart SDK has no Navigator, so when it is null it only prints a debug line (once per launch). The link
+  /// is kept for a day and delivered on the first [start] after the update (B30). Needs `appVersion`.
+  void Function(UpdateRequired info)? onUpdateRequired;
+  bool _updatePrompted = false;
+
+  /// F43-1: writes of `strait.pendingUpdateLink`, one at a time (the newest withheld link wins).
+  Future<void> _updateLinkWrite = Future<void>.value();
+
+  void _keepUpdateLink(String value) {
+    _updateLinkWrite = _updateLinkWrite.then((_) async {
+      if (await isEnabled()) await _storage.set(_updateLinkKey, value);
+    }).catchError((_) {});
+  }
   bool _firstLaunch = false;
   /// A direct link arrived in this launch (B6: the first-launch check then stays quiet).
   bool _directArrived = false;
@@ -196,6 +215,11 @@ class StraitLinks {
 
   /// B27: the [setUserId] value, in memory only and already hashed when it was an email or phone.
   ({String userId, bool userIdHashed})? _userId;
+
+  /// B29: the last link open reported (direct, or the install's matched deferred open), in memory only.
+  ({String openId, int at})? _lastLinkOpen;
+  /// B29 (ADR 0013): opens whose send is still waiting for the engine's answer, by openId.
+  final _openSends = <String, Future<void>>{};
 
   /// The first-launch check was skipped because the SDK was off: [setEnabled] true runs it.
   bool _deferredDue = false;
@@ -224,6 +248,7 @@ class StraitLinks {
     String? Function()? deviceClass,
     String? appVersion,
     this.waitForConsent = false,
+    this.onUpdateRequired,
   })  : _clipboard = clipboard,
         _deviceClass = deviceClass,
         _appVersion = appVersion,
@@ -322,6 +347,24 @@ class StraitLinks {
       if (firstLaunch) await _write(_installTapKey, '');
     }
     _firstLaunch = firstLaunch;
+    // F43-1 (B30): the link the update gate kept, once the app is new enough (within 24 h). Cleared first: one delivery ever.
+    if (await isEnabled()) {
+      String? stored;
+      try {
+        stored = await _storage.get(_updateLinkKey);
+      } catch (_) {}
+      final now = _now();
+      final due = pendingUpdateLinkDue(stored, _appVersion, now);
+      if (due != null || (stored != null && stored.isNotEmpty && keptUpdateLink(stored, now) == null)) {
+        var cleared = true;
+        try {
+          await _storage.set(_updateLinkKey, '');
+        } catch (_) {
+          cleared = false;
+        }
+        if (due != null && cleared) await _handleUrl(due, AppStateAtLink.closed, false);
+      }
+    }
     if (initialUrl != null && initialUrl.isNotEmpty) {
       // Opened by a link on first launch = the user's intent right now: no
       // deferred check, but this open still counts as the install's first.
@@ -365,7 +408,10 @@ class StraitLinks {
       } catch (_) {}
     }
     _enabled = enabled;
-    if (!enabled) _userId = null;
+    if (!enabled) {
+      _userId = null;
+      _lastLinkOpen = null;
+    }
     if (pushed != null && pushed.isNotEmpty) {
       String? token;
       try {
@@ -389,7 +435,8 @@ class StraitLinks {
       _tapWrite = _tapWrite.then((_) => _storage.set(_tapKey, '')).catchError((_) {});
       // B28: an install that opted out never sends a "came back" note again.
       _tapWrite = _tapWrite.then((_) => _storage.set(_installTapKey, '')).catchError((_) {});
-      await _tapWrite;
+      _updateLinkWrite = _updateLinkWrite.then((_) => _storage.set(_updateLinkKey, '')).catchError((_) {});
+      await Future.wait([_tapWrite, _updateLinkWrite]);
       return;
     }
     if (_deferredDue) {
@@ -397,6 +444,40 @@ class StraitLinks {
       await _firstCheck();
     }
     unawaited(flushOpenReports());
+  }
+
+  /// Contract B29: call it on the screen your router opened for a link, within 30 s of the open, e.g.
+  /// `strait.screenShown('ProductScreen')`. One note per link open (the first call wins), saved and retried like
+  /// an open report. A name is 1 to 64 of letters, digits and `_ . : / -`; anything else sends nothing. Nothing
+  /// while switched off or waiting for consent, nothing on the web. Never throws.
+  Future<void> screenShown(String name) async {
+    try {
+      if (_onWeb || !await isEnabled()) return;
+      final now = _now();
+      final last = _lastLinkOpen;
+      final note = screenNote(name, last?.openId, last?.at, now);
+      if (note == null) return;
+      _lastLinkOpen = null; // one note per open
+      // Never ahead of its open: while the open's send is in flight, the note waits for its answer.
+      for (var f = _openSends[note.openId]; f != null; f = _openSends[note.openId]) {
+        await f;
+      }
+      if (!await isEnabled()) return;
+      final entry = {
+        'type': 'screen', 'openId': note.openId, 'kind': 'screen', 'screen': note.screen,
+        'platform': platform, 'at': now, ...versionFields(_appVersion),
+      };
+      // Never ahead of its open: while the open waits in the queue (offline), the note waits behind it.
+      final behind = await _serial(() async {
+        final q = await _readQueue();
+        if (!_holdsOpen(q, note.openId)) return false;
+        await _writeQueue(pruneOpenQueue([...q, entry], _now()));
+        return true;
+      });
+      if (!behind) await _report(entry);
+    } catch (_) {
+      // never throws
+    }
   }
 
   /// The opt-out switch's current value (see [setEnabled]).
@@ -513,7 +594,7 @@ class StraitLinks {
         rawUrl: raw, matched: matched, reason: matched ? null : (_str(json['reason']) ?? fallback),
         url: dest.url, path: dest.path, params: dest.params,
         linkId: _str(json['linkId']), ms: _now() - t0, at: t0,
-      ));
+      ), json['appUpdate']);
     }
     if (c.needsResolve && !on) return lookupOnly('disabled');
     // Web: a lookup only; a web open is counted only for a landing that carries a tap id (below).
@@ -523,6 +604,8 @@ class StraitLinks {
       // it recorded it, and anything short of that is retried via /v1/open.
       // B18: only host + path (+ utm_source) leave the device or reach storage.
       final sent = reportUrl(raw);
+      _lastLinkOpen = (openId: id, at: t0); // B29
+      final sending = _openSending(id);
       final base = <String, dynamic>{
         'openId': id, 'kind': 'direct', 'route': linkRoute.value, 'appState': state.name,
         'platform': platform, 'url': sent, 'matched': false, 'firstLaunch': firstLaunch, 'at': t0,
@@ -558,7 +641,7 @@ class StraitLinks {
           rawUrl: raw, matched: matched, reason: reason,
           url: dest.url, path: dest.path, params: dest.params,
           linkId: linkId, ms: _now() - t0, at: t0,
-        ));
+        ), r.json['appUpdate']);
       } catch (_) {
         // Switched off while the resolve was out (F4): route the way an opted-out tap does.
         if (!await isEnabled()) return lookupOnly('disabled');
@@ -567,9 +650,12 @@ class StraitLinks {
           id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
           rawUrl: raw, matched: false, reason: 'network', ms: _now() - t0, at: t0,
         ));
+      } finally {
+        sending();
       }
     }
     if (c.clickId != null && on) _noteTap(c.clickId, t0, firstLaunch);
+    if (on && !_onWeb) _lastLinkOpen = (openId: id, at: t0); // B29: before the event, so a screenShown from onLink finds it
     // Web: the page URL is an open only when it carries the tap id the engine
     // appends when it sends a tap to the web (`strait_click`); one open per tap
     // (openId `web-<tap>`), so a reload or a shared landing URL is de-duplicated
@@ -619,7 +705,13 @@ class StraitLinks {
     if (!quiet()) {
       _announce(LinkStart(id: id, kind: LinkKind.deferred, appState: AppStateAtLink.closed, at: t0));
     }
-    LinkEvent done(LinkEvent e) => quiet() ? e : _emit(e);
+    // J15: the matched answer's appUpdate (/v1/referrer or /v1/match).
+    Object? appUpdate;
+    LinkEvent done(LinkEvent e) {
+      if (quiet()) return e;
+      if (record && e.matched) _lastLinkOpen = (openId: id, at: t0); // B29: the install's own link open
+      return _emit(e, appUpdate);
+    }
     // No answer, 429 or 5xx = try again next launch (reported as 'network').
     Future<_Res> answered(String path, Map<String, dynamic> body) async {
       final r = await _call('POST', path, body);
@@ -652,6 +744,7 @@ class StraitLinks {
             if (installReferrer != null) 'installReferrer': installReferrer,
           });
           if (r.json['matched'] == true) {
+            appUpdate = r.json['appUpdate'];
             if (record) _noteTap(replyClickId(r.json['clickId'], clickId), t0, true);
             final dest = _destination(_str(r.json['longUrl']));
             return LinkEvent(
@@ -683,6 +776,7 @@ class StraitLinks {
         } catch (_) {}
       }
       final matched = r.json['matched'] == true;
+      appUpdate = r.json['appUpdate'];
       if (record && matched) _noteTap(replyClickId(r.json['clickId']), t0, true);
       final dest = _destination(matched ? _str(r.json['longUrl']) : null);
       return LinkEvent(
@@ -908,6 +1002,9 @@ class StraitLinks {
       } else if (report['type'] == 'return') {
         // B28: no device class, nothing but the note.
         res = await _call('POST', '/v1/open', {'publishableKey': publishableKey, ...report}..remove('type'));
+      } else if (report['type'] == 'screen') {
+        // B29: no device class, nothing but the note.
+        res = await _call('POST', '/v1/open', {'publishableKey': publishableKey, ...report}..remove('type'));
       } else {
         // B14: deviceClass is added at send time, never saved in the queue.
         res = await _call('POST', '/v1/open', {'publishableKey': publishableKey, ...report, ..._deviceClassField()});
@@ -926,14 +1023,34 @@ class StraitLinks {
   /// Report an open (or an event) now; keep it for retry if it doesn't get
   /// through. The HTTP status, or null when there was no answer.
   Future<int?> _report(Map<String, dynamic> report) async {
-    final status = await _sendReport(report);
-    if (shouldRetryReport(status)) {
-      await _enqueue(report);
-    } else {
-      unawaited(flushOpenReports()); // the network works: send anything saved earlier
+    final id = report['openId'];
+    final sent = report['type'] == null && id is String ? _openSending(id) : () {};
+    try {
+      final status = await _sendReport(report);
+      if (shouldRetryReport(status)) {
+        await _enqueue(report);
+      } else {
+        unawaited(flushOpenReports()); // the network works: send anything saved earlier
+      }
+      return status;
+    } finally {
+      sent();
     }
-    return status;
   }
+
+  /// B29: marks an open's send as in flight; call the result once it is answered (and queued if it failed).
+  void Function() _openSending(String id) {
+    final done = Completer<void>();
+    _openSends[id] = done.future;
+    return () {
+      done.complete();
+      if (identical(_openSends[id], done.future)) _openSends.remove(id);
+    };
+  }
+
+  /// B29: the queue still holds the open (any entry but a screen note) with this openId.
+  static bool _holdsOpen(List<Map<String, dynamic>> q, Object? openId) =>
+      q.any((r) => r['type'] != 'screen' && r['openId'] == openId);
 
   /// Open reports and events saved while offline, waiting to be sent (debugging).
   Future<int> pendingOpenReports() => _serial(() async => (await _readQueue()).length);
@@ -946,9 +1063,11 @@ class StraitLinks {
         final queue = pruneOpenQueue(await _readQueue(), _now());
         final keep = <Map<String, dynamic>>[];
         var stop = false;
-        for (final rep in queue) {
+        for (var i = 0; i < queue.length; i++) {
+          final rep = queue[i];
           // Once one gets no answer, a 429 or a 5xx, keep the rest for later.
-          if (stop) {
+          // B29: a screen note waits while its open is still queued.
+          if (stop || (rep['type'] == 'screen' && _holdsOpen([...keep, ...queue.skip(i + 1)], rep['openId']))) {
             keep.add(rep);
             continue;
           }
@@ -1080,7 +1199,27 @@ class StraitLinks {
     if (!_startCtl.isClosed) _startCtl.add(s);
   }
 
-  LinkEvent _emit(LinkEvent e) {
+  /// [appUpdate] = the engine answer's field (J15): a matched link this app is too old for is not delivered; it
+  /// is kept for a day (F43-1) and [onUpdateRequired] runs for every such link (L43-2).
+  LinkEvent _emit(LinkEvent e, [Object? appUpdate]) {
+    final update = e.matched ? updateRequired(appUpdate, platform, _appVersion, e.url) : null;
+    if (update != null) {
+      final hook = onUpdateRequired;
+      if (hook != null) {
+        try {
+          hook(update);
+        } catch (err) {
+          print('[strait] onUpdateRequired threw: $err');
+        }
+      } else if (!_updatePrompted) {
+        print('[strait] app ${update.appVersion} is older than ${update.minVersion}, which this link needs; '
+            'set StraitLinks.onUpdateRequired to show the update sheet');
+      }
+      _updatePrompted = true;
+      final url = update.url;
+      if (url != null) _keepUpdateLink(jsonEncode({'url': url, 'at': _now(), 'minVersion': update.minVersion}));
+      return e;
+    }
     _events.add(e);
     if (!_eventCtl.isClosed) _eventCtl.add(e);
     return e;
