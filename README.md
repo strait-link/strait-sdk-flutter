@@ -16,7 +16,7 @@ A tap opens the exact screen, and every link open and install is recorded in you
 <p align="center">
   <a href="https://github.com/strait-link/strait-sdk-flutter/tags"><img alt="Latest version" src="https://img.shields.io/github/v/tag/strait-link/strait-sdk-flutter?sort=semver&label=version&style=flat-square&labelColor=0F0D0A&color=423B33"></a>
   <a href="https://straitlink.in/platform-status/"><img alt="SDK: Beta" src="https://img.shields.io/badge/SDK-beta-423B33?style=flat-square&labelColor=0F0D0A"></a>
-  <a href="https://straitlink.in/iphone-status/"><img alt="iPhone links: live · install matching: opt-in" src="https://img.shields.io/badge/iPhone%20links-live%20%C2%B7%20install%20matching%3A%20opt--in-423B33?style=flat-square&labelColor=0F0D0A"></a>
+  <a href="https://straitlink.in/iphone-status/"><img alt="iPhone links: live · install matching: live, off by default" src="https://img.shields.io/badge/iPhone%20links-live%20%C2%B7%20install%20matching%3A%20live%2C%20off%20by%20default-423B33?style=flat-square&labelColor=0F0D0A"></a>
   <a href="https://github.com/strait-link/strait-sdk-flutter/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/strait-link/strait-sdk-flutter/ci.yml?branch=main&label=CI&style=flat-square&labelColor=0F0D0A"></a>
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-423B33?style=flat-square&labelColor=0F0D0A"></a>
 </p>
@@ -33,9 +33,9 @@ A tap opens the exact screen, and every link open and install is recorded in you
 Deep linking for Flutter: verified links and custom schemes open the right
 screen, and deferred links survive the install (the user taps your link,
 installs the app, and lands on the right screen). On iPhone the method is
-your choice in Dashboard → Settings → iPhone installs (device matching, paste
+your choice in your developer page → Health (device matching, paste
 handoff, both, or neither), read from Strait at runtime; device matching is off
-by default for new workspaces, and iPhone install matching is opt-in (see below).
+by default for new workspaces, and iPhone install matching is live once the owner switches it on (see below).
 iPhone links (Universal Links) are live.
 
 Part of [Strait](https://straitlink.in). The match signature is a Dart port of
@@ -45,14 +45,14 @@ signature that drifts from the other languages fails the build.
 
 ## Set it up with one command
 
-The 5-minute path. In your app's folder (Flutter; Node 18.17 or newer, nothing to install first), with the publishable key from **Dashboard → Setup → Your keys**:
+The 5-minute path. In your app's folder (Flutter; Node 18.17 or newer, nothing to install first), with the publishable key from **your developer page → Keys**:
 
 ```sh
 npx @straitlink/cli init --key st_pub_live_… --host <your-handle>.strait.link --dry-run   # show what it will write
 npx @straitlink/cli init --key st_pub_live_… --host <your-handle>.strait.link             # write it
 ```
 
-It finds your app from its files, writes `lib/links.dart` with your key, link address and an `onLink` handler, and prints what's left for you: the install command, the Android intent filters, the iPhone Associated Domains entry and what to fill in under **Dashboard → Apps & stores**. It never edits your existing files. Then check that your link domain lists your app:
+It finds your app from its files, writes `lib/links.dart` with your key, link address and an `onLink` handler, and prints what's left for you: the install command, the Android intent filters, the iPhone Associated Domains entry and what to fill in under **step 2 of your developer page**. It never edits your existing files. Then check that your link domain lists your app:
 
 ```sh
 npx @straitlink/cli doctor --host <your-handle>.strait.link --android <your.package> --ios <your.bundle.id>
@@ -75,7 +75,7 @@ curl -s https://<your-handle>.strait.link/v1/resolve -H 'Content-Type: applicati
   -d '{"publishableKey":"st_pub_live_…","url":"https://<your-handle>.strait.link/summer","platform":"android"}'
 ```
 
-**You should see:** `{"matched":true,"longUrl":"https://shop.example.com/product/42",…}`. The key comes from **Dashboard → Setup → Your keys** and is safe in apps. `"reason":"not_found"` means the key is from another workspace or the path is wrong. The check counts as one tap in **Dashboard → Analytics**.
+**You should see:** `{"matched":true,"longUrl":"https://shop.example.com/product/42",…}`. The key comes from **your developer page → Keys** and is safe in apps. `"reason":"not_found"` means the key is from another workspace or the path is wrong. The check counts as one tap in **Dashboard → Analytics**.
 
 **3. Wire it.** Paste `startStrait()` from [Use](#use-recommended-straitlinks) with your key and link address, and call it in `main()` before `runApp`. For Android release builds, add the [internet permission](#install) to `android/app/src/main/AndroidManifest.xml`. The [Flutter guide](https://straitlink.in/docs/sdks/flutter/) shows the phone setup and an `adb` command that should print the link's path.
 
@@ -85,12 +85,12 @@ curl -s https://<your-handle>.strait.link/v1/resolve -H 'Content-Type: applicati
 |---|---|---|
 | Android: direct links and deferred links | ● Live | App Links, custom schemes, Play Install Referrer. |
 | iPhone links (Universal Links) | ● Live | The links themselves (Apple's Universal Links plus our association file) were proven on a real iPhone with the Swift reference app on 21 Oct 2026. This SDK's iOS glue is covered by unit tests and hasn't run on a real iPhone. |
-| iPhone: install matching (deferred links) | Opt-in | Off until you choose it. Proven on iPhone simulators; the real-iPhone run waits on our App Store listing. Your choice in Dashboard → Settings → iPhone installs: device matching, paste handoff, both or neither, read from Strait at runtime. Device matching is off by default. iPhone matches are labelled Estimated until measured. |
+| iPhone: install matching (deferred links) | ● Live, off by default | The match itself was proven on a real iPhone (iPhone 13, iOS 26.1) with the Swift reference app on 22 Dec 2026, and on iPhone simulators; this SDK's iOS glue is covered by unit tests. Off until the workspace owner switches it on in your developer page → Health: device matching, paste handoff, both or neither, read from Strait at runtime. iPhone matches are labelled Estimated. Where it stands: [iPhone status](https://straitlink.in/iphone-status/). |
 | Flutter web | New | Same code. There is no install on the web, so no deferred check runs and no visit counts as an install; a link in the page URL (`AppLinks().getInitialLink()`) opens and reaches `onLink`. Web opens are counted only for landings from a Strait tap (the URL carries `strait_click`), one per tap, and those attribute events; a short link handed to `handleUrl` on the web is looked up through `/v1/lookup` and counts nothing; needs engine with web tap ids. The test suite runs in Chrome (dart2js and dart2wasm) in CI. |
 | Store sheet: the store inside your app | New | Keeps the deep link through the install. On iPhone it needs your app's App Store ID. |
 | Published on pub.dev | ● Live | `dart pub add strait_sdk` (Flutter: `flutter pub add strait_sdk`). |
 
-● Live · ◐ Beta · ○ Planned · – Not yet · Opt-in: off until you switch it on · New: released, still young. The same words as the [platform status](https://straitlink.in/platform-status/) page.
+● Live · ◐ Beta · ○ Planned · – Not yet · New: released, still young. The same words as the [platform status](https://straitlink.in/platform-status/) page.
 
 ## Install
 
@@ -192,7 +192,7 @@ Future<StraitLinks> startStrait() async {
   WidgetsFlutterBinding.ensureInitialized();
   final timezone = (await FlutterTimezone.getLocalTimezone()).identifier; // IANA, e.g. Asia/Kolkata
   final strait = StraitLinks(
-    publishableKey: 'st_pub_live_…', // Dashboard → Setup → Your keys
+    publishableKey: 'st_pub_live_…', // your developer page → Keys
     endpoint: 'https://<your-handle>.strait.link',
     linkHosts: const ['links.yourbrand.com'], // extra custom domains (coming soon), if any
     platform: kIsWeb
@@ -416,11 +416,56 @@ The tap is recorded with `sent_to = store_sheet` and is not billed while
 the store sheet is new. It works only where your app is the host: a link tapped inside another
 company's app can't open a store sheet there.
 
+## Opens from push notifications (`handlePushOpen`, contract B32)
+
+Put a Strait link in your push (for example `https://<your-handle>.strait.link/cart?utm_source=push`) and, when the
+person taps the notification, hand that link to Strait instead of opening it yourself:
+
+```dart
+// firebase_messaging shown; any push package works the same way.
+FirebaseMessaging.onMessageOpenedApp.listen((m) {
+  final link = m.data['link'];
+  if (link is String) links.handlePushOpen(link);
+});
+final first = await FirebaseMessaging.instance.getInitialMessage();
+if (first?.data['link'] is String) links.handlePushOpen(first!.data['link'] as String, launched: true);
+```
+
+It routes like any link (your `onLink` listener gets it, with `route == LinkRoute.push`), and Strait records the app
+open as a push open joined to the link's tap, so push campaigns show up in your dashboard next to every other link,
+and later `trackEvent` revenue joins that tap. `launched: true` says the tap launched the app (it was closed). Call
+it for the notification's link only, not `launchUrl` as well, or the open counts twice. Nothing is sent while
+switched off (the link still routes). `LinkRoute` gains `push`: an exhaustive `switch` on it needs that case.
+
 ## User consent / opt-out
 
-If your app asks for consent first (for example under India's DPDP Act or a GDPR consent flow in the EU), call `await links.setEnabled(false)` until the person agrees: Strait then sends no open reports or events, does no install matching, and deletes reports waiting on the device. The choice is kept across launches in your `storage`; `setEnabled(true)` turns it back on (default: on) and `isEnabled()` reads it.
+If your app asks for consent first (for example under India's DPDP Act or a GDPR consent flow in the EU), create the client with `waitForConsent: true` and call `await links.setEnabled(true)` when the person agrees (contract B31):
+
+```dart
+final links = StraitLinks(/* … */ storage: myStore, waitForConsent: true);
+await links.start();                                          // nothing about the device is sent yet
+onConsentAnswer((agreed) => links.setEnabled(agreed));        // your consent screen; kept across launches
+```
+
+Until the answer, the SDK behaves exactly as switched off (below), and the first-launch install check waits: `setEnabled(true)` runs it then, so a person who agrees on the first screen still gets the deferred link. The answer is stored, so later launches start with it, and `setEnabled(false)` records a refusal or a withdrawal. Without `waitForConsent` the SDK starts on, and you can call `await links.setEnabled(false)` yourself; while off Strait sends no open reports or events, does no install matching, and deletes reports waiting on the device (and the install tap behind the day 1 / 7 / 30 "came back" notes, which then never resume). The choice is kept across launches in your `storage`; `setEnabled(true)` turns it back on (default: on) and `isEnabled()` reads it.
 Links that carry their own destination still reach `onLink`. A Strait short link is looked up through the engine's `/v1/lookup`, which records nothing (no tap, no open, no tap id), so it still opens the right screen; only if that lookup fails (offline) does it come back `matched: false, reason: 'disabled'`. Whether you need consent, and for what, is a question for your own legal advice.
 The legacy `resolveDeferredLink` honours the same switch when you pass it the same `storage`: while off it sends nothing (no install) and returns `MatchResult.none`.
+
+## Uninstall tracking (off by default)
+
+Strait can tell you which installs were removed, per link and campaign, through the `app.uninstalled` webhook. It is off until a workspace owner or admin turns it on with your own push keys (`PUT /v1/uninstall-tracking`: the Firebase service account for Android, the APNs `.p8` key for iPhone). Then pass the app's push token every launch and whenever it changes:
+
+```dart
+import 'package:firebase_messaging/firebase_messaging.dart';
+
+final fm = FirebaseMessaging.instance;
+final token = Platform.isIOS ? await fm.getAPNSToken() : await fm.getToken(); // iPhone: the APNs token in hex
+if (token != null) await links.setPushToken(token);
+fm.onTokenRefresh.listen((t) { if (!Platform.isIOS) links.setPushToken(t); });
+FirebaseMessaging.onMessage.listen((m) { if (isUninstallCheck(m.data)) return; /* your own messages */ });
+```
+
+The SDK sends the token at most once a day (or when it changes) with the install's tap, never while switched off; `setEnabled(false)` asks Strait to forget it. Strait then sends one silent push a day (data key `strait_uninstall_check`, nothing shown); when Google or Apple answer that the app is gone, the webhook goes out. Expect a delay of one to several days: a phone that stays offline is only found when it comes back.
 
 ## Check your setup (doctor)
 
@@ -472,7 +517,7 @@ final result = await resolveDeferredLink(
 if (result.matched && result.longUrl != null) { /* route */ }
 ```
 
-> **Publishable key:** Dashboard → Setup → Your keys → Publishable key (`st_pub_live_…`).
+> **Publishable key:** Your developer page → Keys → Your app key (`st_pub_live_…`).
 > It's safe to include in your app. Never put your secret key (`st_live_…`) in an app.
 
 > **Timezone:** the signature needs the IANA name (e.g. `Asia/Kolkata`). Get it
@@ -502,16 +547,17 @@ carry no query or fragment except `utm_source`, `reportUrl`; expired remembered
 taps are deleted, `staleTap`) · B19 (iPhone paste handoff, chosen in the dashboard at runtime,
 `parseHandoffUrl`, `/v1/handoff/claim`, `claimHandoff`) · B22 (old Firebase
 page.link links: short → `/v1/resolve`, long → `link=` read on the device) · B23
-(`doctor()` setup check, `doctorFindings`) · B27 (`setUserId`, `userIdField`). Both
-shared vector files (conformance v14) are asserted in `dart test`.
+(`doctor()` setup check, `doctorFindings`) · B27 (`setUserId`, `userIdField`) · B28 (day 1 / 7 / 30
+"came back" notes, `strait.installTap`, `returnNote`; from 0.10.10). Both
+shared vector files (conformance v17) are asserted in `dart test`.
 
-## iPhone deferred links (opt-in): you choose the method (B19)
+## iPhone deferred links (off by default): you choose the method (B19)
 
 How iPhone install matching works, what it uses and how long it is kept:
 https://straitlink.in/docs/iphone-install-matching/
 
 On iPhone, **you (the workspace owner) choose** how a link tapped before the
-install reaches the app, in Dashboard → Settings → **iPhone installs**. There
+install reaches the app, in your developer page → **Health**. There
 are two switches, and any combination works:
 
 | Device matching | Paste handoff | What happens on the first launch |
@@ -648,6 +694,14 @@ The client sends only coarse device fields; the **server** adds the observed IP
 and computes the signature.
 
 On Android's first launch the SDK also sends the Play install referrer string as read (`installReferrer`, contract B26) with the call that records the install, so the install keeps its campaign. Strait keeps only `utm_source`, `utm_medium`, `utm_campaign`, `utm_term` and `utm_content`; `gclid` and any other parameter in it are dropped on arrival, never stored or logged. Not sent on the debug re-check, on iPhone, or while switched off.
+
+**"Came back" notes (contract B28).** So the dashboard can show whether the people a campaign brought came back
+(D1 / D7 / D30), the SDK sends at most three tiny notes per install, ever: the first time the app starts or comes to
+the front on day 1, day 7 and day 30 after the install. Each note carries only the install's tap id (Strait's own
+random id for the tap that brought the install, which the SDK already keeps), the day number, the platform and the
+app / SDK version. No device id, no user id, no URL. Installs that no Strait link brought send nothing. Nothing is
+sent while switched off, and `setEnabled(false)` deletes the stored install tap, so that install never sends a note again.
+Never on the web.
 
 ## Test
 

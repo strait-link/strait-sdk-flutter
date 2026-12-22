@@ -139,6 +139,8 @@ const _queueKey = 'strait.pendingOpens';
 const _tapKey = 'strait.lastTap';
 const _installTimeKey = 'strait.installTime';
 const _enabledKey = 'strait.enabled';
+const _installTapKey = 'strait.installTap';
+const _pushTokenKey = 'strait.pushToken';
 
 /// The engine calls that record an app open or install get `appVersion` + `sdkVersion` (td2-23) at send
 /// time. Not /v1/open: an open report is stamped when it is made, so one saved offline and sent after an
@@ -180,11 +182,16 @@ class StraitLinks {
   final StraitClipboard? _clipboard;
   final String? Function()? _deviceClass;
   final String? _appVersion;
+
+  /// Consent first (contract B31, shared-spec ADR 0015): `true` = no answer stored yet reads as off, so
+  /// nothing about the device or the person is sent until the app calls [setEnabled] true.
+  final bool waitForConsent;
   bool _firstLaunch = false;
   /// A direct link arrived in this launch (B6: the first-launch check then stays quiet).
   bool _directArrived = false;
 
-  /// Opt-out switch, read from storage once; unreadable storage = the default (on), like every other read here.
+  /// Opt-out switch, read from storage once. Nothing stored (or unreadable storage) = the default: on, or
+  /// off until consent with [waitForConsent] (B31).
   bool? _enabled;
 
   /// B27: the [setUserId] value, in memory only and already hashed when it was an email or phone.
@@ -216,6 +223,7 @@ class StraitLinks {
     StraitClipboard? clipboard,
     String? Function()? deviceClass,
     String? appVersion,
+    this.waitForConsent = false,
   })  : _clipboard = clipboard,
         _deviceClass = deviceClass,
         _appVersion = appVersion,
@@ -269,7 +277,10 @@ class StraitLinks {
     if (lifecycle != null) {
       _subs.add(lifecycle.listen((s) {
         _tracker.onState(s, _now());
-        if (s == AppLifecycle.active) unawaited(flushOpenReports());
+        if (s == AppLifecycle.active) {
+          unawaited(flushOpenReports());
+          unawaited(_checkReturn());
+        }
       }, onError: (_) {}));
     }
     var skipEcho = initialUrl != null;
@@ -307,6 +318,8 @@ class StraitLinks {
       if (s.clearFlag) await _write(_deferredFlag, '');
       if (s.storeInstallTime != null) await _write(_installTimeKey, s.storeInstallTime!);
       firstLaunch = s.firstLaunch;
+      // B28: a new install (or a restored backup of another one) starts without an install tap.
+      if (firstLaunch) await _write(_installTapKey, '');
     }
     _firstLaunch = firstLaunch;
     if (initialUrl != null && initialUrl.isNotEmpty) {
@@ -321,6 +334,7 @@ class StraitLinks {
         _deferredDue = true; // opted out: not marked done, runs when switched back on
       }
     }
+    unawaited(_checkReturn());
     unawaited(flushOpenReports());
   }
 
@@ -340,10 +354,32 @@ class StraitLinks {
   /// tap are deleted. A link that carries its own destination still reaches
   /// [onLink]; a short link is looked up through /v1/lookup, which records nothing (no tap, no open,
   /// no tap id), so it still routes (`reason: 'disabled'` only if that lookup fails). Back on: sending resumes, and a first-launch
-  /// check skipped while off runs now. Never throws.
+  /// check skipped while off runs now. Never throws. With [waitForConsent], `setEnabled(true)` is the
+  /// consent call (B31).
   Future<void> setEnabled(bool enabled) async {
+    // B33: before going quiet, ask the engine to forget this phone's push token (once, best effort).
+    String? pushed;
+    if (!enabled && _enabled != false) {
+      try {
+        pushed = await _storage.get(_pushTokenKey);
+      } catch (_) {}
+    }
     _enabled = enabled;
     if (!enabled) _userId = null;
+    if (pushed != null && pushed.isNotEmpty) {
+      String? token;
+      try {
+        final v = jsonDecode(pushed);
+        token = v is Map && v['token'] is String ? v['token'] as String : null;
+      } catch (_) {}
+      if (token != null && token.isNotEmpty && (platform == 'ios' || platform == 'android')) {
+        try {
+          // lookupOnly = true: the one call that may leave while switching off (it deletes, records nothing).
+          await _call('POST', '/v1/push-token', {'publishableKey': publishableKey, 'platform': platform, 'token': token, 'forget': true}, true);
+        } catch (_) {}
+      }
+      await _write(_pushTokenKey, '');
+    }
     try {
       await _storage.set(_enabledKey, enabled ? '1' : '0');
     } catch (_) {}
@@ -351,6 +387,8 @@ class StraitLinks {
       // Opting out also deletes what was saved to send later.
       await _serial(() => _writeQueue(const []));
       _tapWrite = _tapWrite.then((_) => _storage.set(_tapKey, '')).catchError((_) {});
+      // B28: an install that opted out never sends a "came back" note again.
+      _tapWrite = _tapWrite.then((_) => _storage.set(_installTapKey, '')).catchError((_) {});
       await _tapWrite;
       return;
     }
@@ -368,7 +406,7 @@ class StraitLinks {
       try {
         v = await _storage.get(_enabledKey);
       } catch (_) {}
-      _enabled ??= v != '0'; // a setEnabled() during the read wins
+      _enabled ??= v == null ? !waitForConsent : v != '0'; // a setEnabled() during the read wins
     }
     return _enabled!;
   }
@@ -390,6 +428,39 @@ class StraitLinks {
     }
   }
 
+  /// Uninstall tracking (contract B33, off until your workspace turns it on): pass your app's push
+  /// token, every launch and whenever it changes. Android: the FCM registration token
+  /// (`FirebaseMessaging.instance.getToken()`); iPhone: the APNs device token in hex
+  /// (`FirebaseMessaging.instance.getAPNSToken()`). Sent at most once a day or when it changes, with the
+  /// install's tap, never while switched off. Strait then sends one silent push a day: check incoming
+  /// messages with [isUninstallCheck] and show nothing for it. Never throws.
+  Future<void> setPushToken(String token) async {
+    token = token.trim();
+    if (token.isEmpty || (platform != 'ios' && platform != 'android') || !await isEnabled()) return;
+    final now = _now();
+    String? stored;
+    String? tap;
+    try {
+      stored = await _storage.get(_pushTokenKey);
+      tap = await _storage.get(_installTapKey);
+    } catch (_) {}
+    final due = pushTokenDue(stored, token, now);
+    if (!due.send) return;
+    final clickId = installTapClickId(tap);
+    try {
+      final r = await _call('POST', '/v1/push-token', {
+        'publishableKey': publishableKey,
+        'platform': platform,
+        'token': token,
+        if (due.previousToken != null) 'previousToken': due.previousToken,
+        if (clickId != null) 'clickId': clickId,
+        ...versionFields(_appVersion),
+      });
+      // Kept only after the engine took it (and only while still on); a failure retries at the next call.
+      if (r.ok && _enabled != false) await _write(_pushTokenKey, pushTokenValue(token, now));
+    } catch (_) {}
+  }
+
   Future<void> _setFlag() => _write(_deferredFlag, '1');
 
   Future<void> _write(String key, String value) async {
@@ -403,8 +474,17 @@ class StraitLinks {
   Future<LinkEvent> handleUrl(String raw, {AppStateAtLink? appState}) =>
       _handleUrl(raw, appState, false);
 
-  Future<LinkEvent> _handleUrl(String raw, AppStateAtLink? appState, bool firstLaunch) async {
+  /// The person tapped a push notification that carries a link (contract B32): call this from your
+  /// notification-tap handler with that link (a Strait short link, or any link your app routes), instead of
+  /// handing it to the OS. It routes like any link ([onLink]) and Strait records the app open with route
+  /// `push`, joined to the link's tap. [launched]: the tap launched the app (it was closed). Never throws.
+  Future<LinkEvent> handlePushOpen(String url, {bool launched = false}) =>
+      _handleUrl(url, launched ? AppStateAtLink.closed : null, false, push: true);
+
+  Future<LinkEvent> _handleUrl(String raw, AppStateAtLink? appState, bool firstLaunch, {bool push = false}) async {
     _directArrived = true;
+    // B32: an open from a push notification keeps the route `push` wherever the OS route would go.
+    final linkRoute = push ? LinkRoute.push : LinkRoute.appLink;
     final t0 = _now();
     final state = appState ?? _tracker.classify(t0);
     final id = newOpenId(t0);
@@ -413,7 +493,7 @@ class StraitLinks {
     final c = classifyUrl(raw, _linkHosts);
     if (c == null) {
       return _emit(LinkEvent(
-        id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
+        id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
         rawUrl: raw, matched: false, reason: 'invalid_url', ms: _now() - t0, at: t0,
       ));
     }
@@ -429,7 +509,7 @@ class StraitLinks {
       final matched = json['matched'] == true;
       final dest = _destination(matched ? _str(json['longUrl']) : null);
       return _emit(LinkEvent(
-        id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
+        id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
         rawUrl: raw, matched: matched, reason: matched ? null : (_str(json['reason']) ?? fallback),
         url: dest.url, path: dest.path, params: dest.params,
         linkId: _str(json['linkId']), ms: _now() - t0, at: t0,
@@ -444,7 +524,7 @@ class StraitLinks {
       // B18: only host + path (+ utm_source) leave the device or reach storage.
       final sent = reportUrl(raw);
       final base = <String, dynamic>{
-        'openId': id, 'kind': 'direct', 'route': 'app_link', 'appState': state.name,
+        'openId': id, 'kind': 'direct', 'route': linkRoute.value, 'appState': state.name,
         'platform': platform, 'url': sent, 'matched': false, 'firstLaunch': firstLaunch, 'at': t0,
         ...versionFields(_appVersion),
       };
@@ -457,12 +537,13 @@ class StraitLinks {
           'appState': state.name,
           'firstLaunch': firstLaunch,
           'at': t0,
+          if (push) 'route': 'push',
           ..._deviceClassField(),
         });
         final matched = r.json['matched'] == true;
         final reason = matched ? null : (_str(r.json['reason']) ?? _str(r.json['error']));
         final linkId = _str(r.json['linkId']);
-        if (matched) _noteTap(replyClickId(r.json['clickId']), t0);
+        if (matched) _noteTap(replyClickId(r.json['clickId']), t0, firstLaunch);
         if (r.json['recorded'] != true) {
           unawaited(_report({
             ...base,
@@ -473,7 +554,7 @@ class StraitLinks {
         }
         final dest = _destination(matched ? _str(r.json['longUrl']) : null);
         return _emit(LinkEvent(
-          id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
+          id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
           rawUrl: raw, matched: matched, reason: reason,
           url: dest.url, path: dest.path, params: dest.params,
           linkId: linkId, ms: _now() - t0, at: t0,
@@ -483,12 +564,12 @@ class StraitLinks {
         if (!await isEnabled()) return lookupOnly('disabled');
         unawaited(_enqueue({...base, 'reason': 'network'}));
         return _emit(LinkEvent(
-          id: id, kind: LinkKind.direct, route: LinkRoute.appLink, appState: state,
+          id: id, kind: LinkKind.direct, route: linkRoute, appState: state,
           rawUrl: raw, matched: false, reason: 'network', ms: _now() - t0, at: t0,
         ));
       }
     }
-    if (c.clickId != null && on) _noteTap(c.clickId, t0);
+    if (c.clickId != null && on) _noteTap(c.clickId, t0, firstLaunch);
     // Web: the page URL is an open only when it carries the tap id the engine
     // appends when it sends a tap to the web (`strait_click`); one open per tap
     // (openId `web-<tap>`), so a reload or a shared landing URL is de-duplicated
@@ -496,7 +577,7 @@ class StraitLinks {
     if (on && (!_onWeb || c.clickId != null)) {
       // Navigation never waits for the report.
       unawaited(_report({
-        'openId': _onWeb ? 'web-${c.clickId}' : id, 'kind': 'direct', 'route': c.route.value,
+        'openId': _onWeb ? 'web-${c.clickId}' : id, 'kind': 'direct', 'route': push ? 'push' : c.route.value,
         'appState': state.name, 'platform': _onWeb ? 'web' : platform,
         'url': c.url == null ? null : reportUrl(c.url!),
         if (c.clickId != null) 'clickId': c.clickId,
@@ -505,7 +586,7 @@ class StraitLinks {
       }));
     }
     return _emit(LinkEvent(
-      id: id, kind: LinkKind.direct, route: c.route, appState: state, rawUrl: raw,
+      id: id, kind: LinkKind.direct, route: push ? LinkRoute.push : c.route, appState: state, rawUrl: raw,
       matched: true, url: c.url, path: c.path, params: c.params, ms: _now() - t0, at: t0,
     ));
   }
@@ -571,7 +652,7 @@ class StraitLinks {
             if (installReferrer != null) 'installReferrer': installReferrer,
           });
           if (r.json['matched'] == true) {
-            if (record) _noteTap(replyClickId(r.json['clickId'], clickId), t0);
+            if (record) _noteTap(replyClickId(r.json['clickId'], clickId), t0, true);
             final dest = _destination(_str(r.json['longUrl']));
             return LinkEvent(
               id: id, kind: LinkKind.deferred, route: LinkRoute.installReferrer,
@@ -602,7 +683,7 @@ class StraitLinks {
         } catch (_) {}
       }
       final matched = r.json['matched'] == true;
-      if (record && matched) _noteTap(replyClickId(r.json['clickId']), t0);
+      if (record && matched) _noteTap(replyClickId(r.json['clickId']), t0, true);
       final dest = _destination(matched ? _str(r.json['longUrl']) : null);
       return LinkEvent(
         id: id, kind: LinkKind.deferred, route: LinkRoute.fingerprint,
@@ -645,7 +726,7 @@ class StraitLinks {
         ...tag,
       });
       if (c.json['matched'] != true) return done(result); // not claimable: keep the match result
-      _noteTap(replyClickId(c.json['clickId']), t0);
+      _noteTap(replyClickId(c.json['clickId']), t0, true);
       final dest = _destination(_str(c.json['longUrl']));
       return done(LinkEvent(
         id: id, kind: LinkKind.deferred, route: LinkRoute.clipboard,
@@ -728,13 +809,41 @@ class StraitLinks {
   // chained so a trackEvent right after an open sees it; failures are ignored.
   Future<void> _tapWrite = Future<void>.value();
 
-  void _noteTap(String? clickId, int at) {
+  // B28: [install] = this open is the install's own first open; its tap id is kept once as the install tap.
+  void _noteTap(String? clickId, int at, [bool install = false]) {
     final value = clickId != null ? rememberTap(clickId, at) : '';
     // Checked inside the chain: a reply that lands after setEnabled(false) keeps no tap.
     _tapWrite = _tapWrite.then((_) async {
-      if (await isEnabled()) await _storage.set(_tapKey, value);
+      if (!await isEnabled()) return;
+      await _storage.set(_tapKey, value);
+      if (install && clickId != null && ((await _storage.get(_installTapKey)) ?? '').isEmpty) {
+        await _storage.set(_installTapKey, installTapValue(clickId, at));
+      }
     }).catchError((_) {});
   }
+
+  // B28: the day 1 / 7 / 30 "came back" note. Marked sent before it goes (a failed write sends nothing),
+  // one check at a time; then reported like an open (queued and retried on no answer, 429 or 5xx).
+  Future<void>? _returnCheck;
+
+  Future<void> _checkReturn() => _returnCheck ??= () async {
+        if (_onWeb || !await isEnabled()) return;
+        await _tapWrite;
+        final stored = await _storage.get(_installTapKey);
+        final now = _now();
+        final note = returnNote(stored, now);
+        if (note == null) return;
+        final tap = jsonDecode(stored!) as Map;
+        final sent = tap['sent'] is List ? (tap['sent'] as List).whereType<num>().toList() : <num>[];
+        await _storage.set(_installTapKey, installTapValue(note.clickId, tap['at'] as num, [...sent, note.day]));
+        if (!await isEnabled()) return; // switched off meanwhile
+        await _report({
+          'type': 'return', 'openId': note.openId, 'kind': 'return', 'day': note.day, 'clickId': note.clickId,
+          'platform': platform, 'at': now, ...versionFields(_appVersion),
+        });
+      }()
+          .catchError((_) {})
+          .whenComplete(() => _returnCheck = null);
 
   /// B18: delete an expired remembered tap instead of only ignoring it.
   /// Re-read inside the write chain so a newer tap written meanwhile is never lost.
@@ -796,6 +905,9 @@ class StraitLinks {
           ..remove('type')
           ..remove('at');
         res = await _call('POST', '/v1/event', event);
+      } else if (report['type'] == 'return') {
+        // B28: no device class, nothing but the note.
+        res = await _call('POST', '/v1/open', {'publishableKey': publishableKey, ...report}..remove('type'));
       } else {
         // B14: deviceClass is added at send time, never saved in the queue.
         res = await _call('POST', '/v1/open', {'publishableKey': publishableKey, ...report, ..._deviceClassField()});

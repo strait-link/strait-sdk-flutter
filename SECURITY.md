@@ -29,4 +29,4 @@ This SDK only needs your workspace's **publishable** key (`st_pub_live_…` /
 secret key (`st_live_…` / `st_test_…`) in client code. The server SDK
 (`strait-sdk-node`) is the only one that takes a secret key, and it belongs on
 your backend only. If a secret key leaks, create a new one and revoke the
-leaked one in the dashboard (Settings → Secret keys) right away.
+leaked one in the dashboard (developer page → Keys) right away.

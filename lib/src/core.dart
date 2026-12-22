@@ -12,7 +12,10 @@ enum LinkRoute {
   customScheme('custom_scheme'),
   installReferrer('install_referrer'),
   fingerprint('fingerprint'),
-  clipboard('clipboard');
+  clipboard('clipboard'),
+
+  /// The app opened from a push notification that carried the link ([StraitLinks.handlePushOpen], B32).
+  push('push');
 
   const LinkRoute(this.value);
 
@@ -350,6 +353,40 @@ String? eventClickId(String? stored, int now, [String? explicit]) {
   if (at is! num || !at.isFinite) return null;
   final age = now - at;
   return age >= 0 && age <= attributionWindowMs ? clickId.toLowerCase() : null;
+}
+
+/// B28: the days after the install that send a "came back" note, and a day in ms.
+const returnDays = [1, 7, 30];
+const dayMs = 24 * 60 * 60 * 1000;
+
+/// Storage value for the install's tap (key `strait.installTap`, B28):
+/// `{"clickId":…,"at":<epoch ms>,"sent":[…]}`.
+String installTapValue(String clickId, num at, [List<num> sent = const []]) =>
+    jsonEncode({'clickId': clickId.toLowerCase(), 'at': at, 'sent': sent});
+
+/// The "came back" note due at [now] (contract B28), or null: the install tap
+/// ([stored], see [installTapValue]) is readable, `day` = whole days since the
+/// install open is 1, 7 or 30, and that day was not sent yet. At most three
+/// per install, ever.
+({int day, String clickId, String openId})? returnNote(String? stored, num now) {
+  if (stored == null || stored.isEmpty) return null;
+  Object? tap;
+  try {
+    tap = jsonDecode(stored);
+  } catch (_) {
+    return null;
+  }
+  if (tap is! Map) return null;
+  final clickId = tap['clickId'];
+  final at = tap['at'];
+  final sent = tap['sent'];
+  if (clickId is! String || !_clickIdRe.hasMatch(clickId)) return null;
+  if (at is! num || !at.isFinite || at <= 0 || now < at) return null;
+  final day = ((now - at) / dayMs).floor();
+  if (!returnDays.contains(day)) return null;
+  if (sent is List && sent.any((d) => d is num && d == day)) return null;
+  final id = clickId.toLowerCase();
+  return (day: day, clickId: id, openId: 'r$day-$id');
 }
 
 /// True when the remembered tap ([stored], see [rememberTap]) is set but can
@@ -693,4 +730,40 @@ String sha256Hex(String s) {
     }
   }
   return h.map((v) => v.toRadixString(16).padLeft(8, '0')).join();
+}
+
+/// B33: storage value of the last push token sent (key `strait.pushToken`).
+String pushTokenValue(String token, num at) => jsonEncode({'token': token, 'at': at});
+
+/// B33: whether [token] should be sent at [now], and the token it replaces. Sent when it differs from the
+/// last one sent, or that send is 24 hours old or more (at most one request a day keeps the engine's
+/// "last seen" fresh).
+({bool send, String? previousToken}) pushTokenDue(String? stored, String token, num now) {
+  Object? last;
+  try {
+    last = stored == null || stored.isEmpty ? null : jsonDecode(stored);
+  } catch (_) {
+    last = null;
+  }
+  final lastToken = last is Map && last['token'] is String && (last['token'] as String).isNotEmpty ? last['token'] as String : null;
+  final at = last is Map && last['at'] is num && (last['at'] as num).isFinite ? last['at'] as num : null;
+  if (lastToken != token) return (send: true, previousToken: lastToken);
+  return (send: at == null || now < at || now - at >= dayMs, previousToken: null);
+}
+
+/// B33: the data key of the engine's daily silent push (uninstall tracking).
+const uninstallCheckKey = 'strait_uninstall_check';
+
+/// B33: true for the daily uninstall-check silent message: the app shows nothing for it.
+bool isUninstallCheck(Map<String, dynamic>? data) => data != null && data.containsKey(uninstallCheckKey);
+
+/// B33: the install tap's id from `strait.installTap` (B28), or null.
+String? installTapClickId(String? stored) {
+  try {
+    final tap = stored == null || stored.isEmpty ? null : jsonDecode(stored);
+    final id = tap is Map ? tap['clickId'] : null;
+    return id is String && _clickIdRe.hasMatch(id) ? id.toLowerCase() : null;
+  } catch (_) {
+    return null;
+  }
 }

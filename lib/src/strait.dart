@@ -68,6 +68,7 @@ class MatchResult {
 /// `strait.enabled`) is honoured here too: while off this sends nothing (no install) and returns
 /// [MatchResult.none]. Left out, the switch can't be read and the check runs.
 /// [appVersion]: your app's version (as for [StraitLinks]); sent with `sdkVersion` (td2-23).
+/// [waitForConsent]: as for [StraitLinks]: no answer stored yet = nothing is sent (B31).
 Future<MatchResult> resolveDeferredLink({
   required String publishableKey,
   required String endpoint,
@@ -77,13 +78,15 @@ Future<MatchResult> resolveDeferredLink({
   http.Client? client,
   KeyValueStore? storage,
   String? appVersion,
+  bool waitForConsent = false,
 }) async {
-  // Opted out (ADR 0001): no referrer or match call. Unreadable storage = on, as in StraitLinks.
+  // Opted out (ADR 0001): no referrer or match call. Unreadable storage = the default, as in StraitLinks:
+  // on, or off until consent with waitForConsent (B31).
   String? enabled;
   try {
     enabled = await storage?.get('strait.enabled');
   } catch (_) {}
-  if (enabled == '0') return MatchResult.none;
+  if (enabled == '0' || (enabled == null && waitForConsent)) return MatchResult.none;
   final ownsClient = client == null;
   final c = client ?? http.Client();
   final base = endpoint.replaceAll(RegExp(r'/+$'), '');

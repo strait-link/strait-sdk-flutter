@@ -223,4 +223,73 @@ void main() {
       expect(e.calls, contains('/v1/event'));
     });
   });
+
+  // B31 (shared-spec ADR 0015): waitForConsent = off until the app says the person agreed.
+  group('waitForConsent', () {
+    StraitLinks waiting(Engine e, KeyValueStore s) => StraitLinks(
+          publishableKey: 'st_pub_test_x',
+          endpoint: 'https://acme.strait.link',
+          platform: 'android',
+          deviceFields: () => device,
+          storage: s,
+          client: e.client,
+          now: () => 1800000000000,
+          waitForConsent: true,
+        );
+
+    test('no answer yet: sends nothing, links with their own destination still route', () async {
+      final e = Engine();
+      final s = MemoryStore();
+      final links = waiting(e, s);
+      final seen = <LinkEvent>[];
+      links.onLink.listen(seen.add);
+      expect(await links.isEnabled(), isFalse);
+      final urls = StreamController<String>(sync: true);
+      await links.start(urls: urls.stream);
+      urls.add('acme://product/42');
+      expect(await links.trackEvent('purchase'), isFalse);
+      await settle();
+      expect(e.calls, isEmpty);
+      expect(seen.any((l) => l.matched && l.rawUrl == 'acme://product/42'), isTrue);
+      expect(s.data['strait.deferredChecked'] ?? '', ''); // the check waits for the answer
+    });
+
+    test('setEnabled(true) is the consent: the skipped check runs, and the answer is kept', () async {
+      final e = Engine();
+      final s = MemoryStore();
+      final links = waiting(e, s);
+      await links.start();
+      await settle();
+      expect(e.calls, isEmpty);
+      await links.setEnabled(true);
+      await settle();
+      if (!onWeb) expect(e.calls, contains('/v1/match'));
+      expect(s.data['strait.enabled'], '1');
+      expect(await waiting(Engine(), s).isEnabled(), isTrue); // next launch
+    });
+
+    test('a refusal is kept; unreadable storage counts as no answer (off); without the option: on', () async {
+      final s = MemoryStore();
+      await waiting(Engine(), s).setEnabled(false);
+      expect(await waiting(Engine(), s).isEnabled(), isFalse);
+      expect(await waiting(Engine(), _Throwing()).isEnabled(), isFalse);
+      expect(await make(Engine(), MemoryStore()).isEnabled(), isTrue);
+    });
+
+    test('legacy resolveDeferredLink honours it: no answer stored = no call, no match', () async {
+      final e = Engine((_) => http.Response(jsonEncode({'matched': true, 'linkId': 'lnk_42', 'matchMethod': 'install_referrer'}), 200));
+      final r = await resolveDeferredLink(
+          publishableKey: 'st_pub_test_x', endpoint: 'https://acme.strait.link', platform: 'ios',
+          device: device, client: e.client, storage: MemoryStore(), waitForConsent: true);
+      expect(r.matched, isFalse);
+      expect(e.calls, isEmpty);
+    });
+  });
+}
+
+class _Throwing implements KeyValueStore {
+  @override
+  Future<String?> get(String key) async => throw Exception('io');
+  @override
+  Future<void> set(String key, String value) async => throw Exception('io');
 }
