@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docs: iPhone install matching is live (proven on a real iPhone 13, iOS 26.1, 22 Dec 2026) and stays off by
+  default until the workspace owner switches it on. The README and AGENTS.md no longer call it opt-in or say the
+  real-iPhone run is pending. No code change.
 - Uninstall tracking (contract B33, shared-spec ADR 0017, engine ADR 0271; off until the workspace turns it on):
   `setPushToken(token)` sends the app's push token to `POST /v1/push-token` with the install tap, at most once a day
   or when it changes, never while switched off; `setEnabled(false)` asks the engine to forget it (`forget: true`).
