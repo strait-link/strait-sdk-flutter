@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.10 (22 Dec 2026)
 
 - Docs: iPhone install matching is live (proven on a real iPhone 13, iOS 26.1, 22 Dec 2026) and stays off by
   default until the workspace owner switches it on. The README and AGENTS.md no longer call it opt-in or say the
@@ -24,7 +24,20 @@
   (`POST /v1/open {kind: "return", day, clickId, openId: "r<day>-<tap id>"}`, saved and retried like an open report).
   No new identifier. Nothing while switched off; `setEnabled(false)` also deletes the install tap. Never on the web.
   Feeds the dashboard's Came back D1 / D7 / D30 columns. Conformance vectors v17 (`returnNote`).
-  **Not released yet:** waits for the privacy wording OK.
+- `doctor()` fixes point where a developer can act, in the V13 dashboard's words (shared-spec ADR 0002 amendment,
+  10 Dec 2026): app IDs and fingerprints → "step 2 of your developer page or Settings › Your app and website"; the
+  publishable key and link domain → "step 1 of your developer page"; a secret key in the app → revoke it in "Developer ›
+  Keys (sign in to Strait)". No retired screen names (Get started, Apps & stores, Secret keys). Same wording in every
+  Strait SDK and the CLI; doctor vectors regenerated (byte-identical copies).
+- README: the link that opens a closed app is pushed after the first frame (`navigatorKey` +
+  `addPostFrameCallback`): `startStrait()` runs before `runApp`, when no Navigator exists, so a direct
+  `pushNamed` was lost on a cold start.
+- README: the iOS clipboard channel is registered in `didInitializeImplicitFlutterEngine` with the messenger from
+  `engineBridge.pluginRegistry.registrar(forPlugin:)`, as `flutter create` writes the AppDelegate today (UIScene),
+  instead of force-casting `window?.rootViewController` (crashed in add-to-app and UIScene-based apps). Older
+  AppDelegates use `self.registrar(forPlugin:)` in `didFinishLaunching`. Built for the iOS Simulator with Flutter 3.50.
+- README: `flutter create` writes `android:launchMode="singleTop"`; change it to `singleTask`.
+- README: the main activity's `android:launchMode="singleTask"`, so a link tapped while the app is open reaches it.
 
 ## 0.10.9 (10 Nov 2026)
 

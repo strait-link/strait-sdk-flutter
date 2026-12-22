@@ -65,7 +65,7 @@ Rather do it by hand? Follow the quick start below.
 **1. Install** the SDK and the five packages the setup in [Use](#use-recommended-straitlinks) imports:
 
 ```sh
-flutter pub add strait_sdk app_links shared_preferences play_install_referrer package_info_plus flutter_timezone
+flutter pub add strait_sdk app_links shared_preferences play_install_referrer package_info_plus "flutter_timezone:^5.0.0"
 ```
 
 **2. Check your key and a link.** In **Dashboard → Links**, make a link with the path `summer` and the destination `https://shop.example.com/product/42`. Then ask Strait about it the way this SDK will:
@@ -104,7 +104,7 @@ Or pin it in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  strait_sdk: ^0.10.9
+  strait_sdk: ^0.10.10
 ```
 
 Pure Dart (no Flutter dependency), so it works in Flutter apps and Dart servers alike.
@@ -113,7 +113,7 @@ A Flutter app using the setup in [Use](#use-recommended-straitlinks) also needs 
 (without them `flutter run` fails on the imports):
 
 ```sh
-flutter pub add app_links shared_preferences play_install_referrer package_info_plus flutter_timezone
+flutter pub add app_links shared_preferences play_install_referrer package_info_plus "flutter_timezone:^5.0.0"
 ```
 
 **Android release builds need the internet permission.** `flutter create` puts it only in the debug and
@@ -123,6 +123,18 @@ resolve, no deferred link, nothing recorded. Add it to `android/app/src/main/And
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET"/>
+```
+
+**Keep one copy of the app open.** The main activity needs `android:launchMode="singleTask"`. `flutter create`
+writes `singleTop` (checked with Flutter 3.50, 10 Dec 2026), so change it in `android/app/src/main/AndroidManifest.xml`. With `standard` or `singleTop`, a link tapped from another
+app while yours is open starts a second copy of the app instead of reaching `uriLinkStream`:
+
+```xml
+<activity
+    android:name=".MainActivity"
+    android:exported="true"
+    android:launchMode="singleTask"
+    …>
 ```
 
 ## Use (recommended): `StraitLinks`
@@ -173,6 +185,9 @@ class LifecycleFeed with WidgetsBindingObserver {
       });
 }
 
+/// Hand this to MaterialApp(navigatorKey: navigatorKey).
+final navigatorKey = GlobalKey<NavigatorState>();
+
 Future<StraitLinks> startStrait() async {
   WidgetsFlutterBinding.ensureInitialized();
   final timezone = (await FlutterTimezone.getLocalTimezone()).identifier; // IANA, e.g. Asia/Kolkata
@@ -216,7 +231,11 @@ Future<StraitLinks> startStrait() async {
   strait.onLinkStart.listen((s) { /* show "Opening link…" until event s.id */ });
   strait.onLink.listen((e) {
     if (e.matched && e.path != null) {
-      // navigate to e.path with e.params; e.appState is closed/background/foreground
+      // The link that opened a closed app arrives before runApp, when no Navigator exists yet:
+      // push it after the next frame (e.appState is closed/background/foreground).
+      WidgetsBinding.instance.addPostFrameCallback(
+          (_) => navigatorKey.currentState?.pushNamed(e.path!, arguments: e.params));
+      WidgetsBinding.instance.scheduleFrame();
     }
   });
 
@@ -235,6 +254,10 @@ Notes:
 
 - `app_links` 6+ also emits the launch link on `uriLinkStream`; `start()`
   ignores that first echo, so the launch link is handled once.
+- `startStrait()` runs before `runApp`, so the link that opened a closed app (the WhatsApp case) arrives
+  while there is no Navigator: `navigatorKey.currentState` is null and a direct `pushNamed` does nothing.
+  The post-frame push above waits for the first frame. Give `MaterialApp` the same key
+  (`MaterialApp(navigatorKey: navigatorKey, onGenerateRoute: …)`) so `pushNamed` finds your screens.
 - Analytics: `strait.trackEvent('purchase', value: 49.99, currency: 'USD', eventId: order.id)`.
   `eventId` is your id for the conversion (your order id; 1-64 of `A-Z a-z 0-9 _ . : -`): Strait
   stores each one once, so a retry or a second report of the same order never counts twice. Left
@@ -472,7 +495,7 @@ if (kDebugMode) {
 ```
 
 An `error` line ends with what to do, e.g. `error app.missing: hilltop.strait.link doesn't list
-com.example.app. Fix: Add com.example.app in Dashboard → Apps & stores (listed now: …)`. It returns a
+com.example.app. Fix: Add com.example.app in step 2 of your developer page or Settings › Your app and website (listed now: …)`. It returns a
 `DoctorReport` (`ok`, `findings`: each `id`, `severity`, `title`, `fix`); `ok` is false when any finding
 is an `error`. Lines print only when asserts are on (debug builds). On Android, pass
 `certSha256: ['AB:CD:…']` (from `./gradlew signingReport`) to also check this build's signing
@@ -525,7 +548,7 @@ taps are deleted, `staleTap`) · B19 (iPhone paste handoff, chosen in the dashbo
 `parseHandoffUrl`, `/v1/handoff/claim`, `claimHandoff`) · B22 (old Firebase
 page.link links: short → `/v1/resolve`, long → `link=` read on the device) · B23
 (`doctor()` setup check, `doctorFindings`) · B27 (`setUserId`, `userIdField`) · B28 (day 1 / 7 / 30
-"came back" notes, `strait.installTap`, `returnNote`; not released yet). Both
+"came back" notes, `strait.installTap`, `returnNote`; from 0.10.10). Both
 shared vector files (conformance v17) are asserted in `dart test`.
 
 ## iPhone deferred links (off by default): you choose the method (B19)
@@ -582,18 +605,27 @@ short-lived, single-use Strait link (`https://<your link host>/h/<token>`,
    device match result.
 
 This package is pure Dart, so your app supplies the clipboard. iOS side
-(`ios/Runner/AppDelegate.swift`):
+(`ios/Runner/AppDelegate.swift`), as `flutter create` writes it since the UIScene template (Flutter 3.38+):
+register the channel when the engine starts, through the plugin registry. Never reach for
+`window?.rootViewController` (it is not set yet in a UIScene app, and a force-cast crashes add-to-app hosts).
 
 ```swift
-import UIKit
 import Flutter
+import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
-  override func application(_ application: UIApplication,
-      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-    let controller = window?.rootViewController as! FlutterViewController
-    FlutterMethodChannel(name: "strait/clipboard", binaryMessenger: controller.binaryMessenger)
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    guard let messenger = engineBridge.pluginRegistry.registrar(forPlugin: "StraitClipboard")?.messenger() else { return }
+    FlutterMethodChannel(name: "strait/clipboard", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
         switch call.method {
         case "hasProbableWebUrl": // no prompt
@@ -607,11 +639,13 @@ import Flutter
           result(FlutterMethodNotImplemented)
         }
       }
-    GeneratedPluginRegistrant.register(with: self)
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }
 ```
+
+An older app whose `AppDelegate` has no `FlutterImplicitEngineDelegate`: put the same channel code in
+`application(_:didFinishLaunchingWithOptions:)`, with `self.registrar(forPlugin: "StraitClipboard")?.messenger()`
+as the messenger, before `GeneratedPluginRegistrant.register(with: self)`.
 
 Dart side:
 
