@@ -301,7 +301,7 @@ List<Map<String, dynamic>> pruneOpenQueue(List<Map<String, dynamic>> queue, int 
 
 /// This SDK's version, sent as `sdkVersion` = `flutter/<it>` with every open and install report
 /// (td2-23, B25). Kept equal to pubspec.yaml's `version` by a test.
-const String straitSdkVersion = '0.10.10';
+const String straitSdkVersion = '0.10.11';
 
 /// The longest Play install referrer the engine reads (engine ADR 0106); a longer one is not sent.
 const int installReferrerMax = 4096;
@@ -593,6 +593,20 @@ String? parseHandoffUrl(String? text, List<String> linkHosts) {
   return _handoffToken.hasMatch(token) ? token : null;
 }
 
+/// B29: how long after a link open the app can confirm the screen it opened.
+const int screenWindowMs = 30000;
+
+final _screenName = RegExp(r'^[A-Za-z0-9_.:/-]{1,64}$');
+
+/// The screen note for the last link open (contract B29, shared-spec ADR 0013), or null: [name] matches the
+/// strict pattern exactly (no trimming), [openId] is a non-empty String, [at] a finite number and [now] is 0 to
+/// [screenWindowMs] after it.
+({String openId, String screen})? screenNote(String name, Object? openId, Object? at, int now) {
+  if (!_screenName.hasMatch(name) || openId is! String || openId.isEmpty || at is! num || !at.isFinite) return null;
+  final age = now - at;
+  return age >= 0 && age <= screenWindowMs ? (openId: openId, screen: name) : null;
+}
+
 /// The longest user id the SDK sends (after trimming); a longer one is not sent (engine ADR 0110).
 const int userIdMax = 128;
 
@@ -766,4 +780,104 @@ String? installTapClickId(String? stored) {
   } catch (_) {
     return null;
   }
+}
+
+// ── J15: "please update the app" (engine ADR 0240) ─────────────────────────
+
+/// The leading numeric part of a version (`3.10.1-beta` → [3, 10, 1]), or null.
+List<int>? _versionParts(Object? v) {
+  final m = v is String ? RegExp(r'^\d+(\.\d+)*').firstMatch(v.trim()) : null;
+  return m?.group(0)!.split('.').map(int.parse).toList();
+}
+
+/// Compares two app versions by their leading numeric part, segment by segment as integers, a missing
+/// segment = 0 ("3.9" < "3.10", "4" == "4.0.0", "3.10.1-beta" == "3.10.1"). Negative, 0 or positive; null
+/// when either has no numeric start (an unknown version is never "too old").
+int? compareAppVersions(String? a, String? b) {
+  final x = _versionParts(a);
+  final y = _versionParts(b);
+  if (x == null || y == null) return null;
+  for (var i = 0; i < max(x.length, y.length); i++) {
+    final d = (i < x.length ? x[i] : 0) - (i < y.length ? y[i] : 0);
+    if (d != 0) return d;
+  }
+  return 0;
+}
+
+/// What [StraitLinks.onUpdateRequired] gets: this app is older than the workspace's minimum for this OS.
+class UpdateRequired {
+  /// The running app's version (the `appVersion` you gave [StraitLinks]).
+  final String appVersion;
+
+  /// The oldest version the workspace accepts (Dashboard, Apps page).
+  final String minVersion;
+
+  /// Where to update (App Store / Google Play), when the engine knows it.
+  final String? storeUrl;
+
+  /// Where the link goes (not delivered to onLink).
+  final String? url;
+
+  const UpdateRequired({required this.appVersion, required this.minVersion, this.storeUrl, this.url});
+}
+
+/// `appUpdate.<os>` of a link answer (/v1/resolve, /v1/lookup, /v1/match, /v1/referrer), or null. https store URLs only.
+({String minVersion, String? storeUrl})? replyAppUpdate(Object? appUpdate, String os) {
+  final e = appUpdate is Map ? appUpdate[os] : null;
+  if (e is! Map) return null;
+  final want = e['minVersion'];
+  if (want is! String || _versionParts(want) == null) return null;
+  final store = e['storeUrl'];
+  return (minVersion: want, storeUrl: store is String && store.startsWith('https://') ? store : null);
+}
+
+/// The update info when this app ([appVersion]) is older than the answer's minimum for [os]; else null.
+UpdateRequired? updateRequired(Object? appUpdate, String os, String? appVersion, String? url) {
+  final want = replyAppUpdate(appUpdate, os);
+  final app = versionFields(appVersion)['appVersion'];
+  final cmp = want == null ? null : compareAppVersions(app, want.minVersion);
+  if (cmp == null || cmp >= 0) return null;
+  return UpdateRequired(appVersion: app!, minVersion: want!.minVersion, storeUrl: want.storeUrl, url: url);
+}
+
+/// F43-1 (contract B30): a link withheld by the update gate is kept this long (`strait.pendingUpdateLink`).
+const updateLinkTtlMs = 24 * 60 * 60 * 1000;
+
+/// The kept link to deliver on this start, or null. [stored] = `{"url","at","minVersion"}` as saved by the gate:
+/// due when it parses, `url` is a non-empty string, `at` is a finite number, `0 <= now - at < updateLinkTtlMs`,
+/// and [appVersion] is at least `minVersion` by the gate's own compare ([compareAppVersions]).
+String? pendingUpdateLinkDue(String? stored, String? appVersion, int now) {
+  final v = keptUpdateLink(stored, now);
+  final want = v?.minVersion;
+  final cmp = want is String ? compareAppVersions(versionFields(appVersion)['appVersion'], want) : null;
+  return cmp != null && cmp >= 0 ? v!.url : null;
+}
+
+/// The kept link when it is valid and inside its day (still too old or not); else null (clear it).
+({String url, Object? minVersion})? keptUpdateLink(String? stored, int now) {
+  Object? v;
+  try {
+    v = jsonDecode(stored ?? '');
+  } catch (_) {
+    return null;
+  }
+  if (v is! Map) return null;
+  final url = v['url'];
+  final at = v['at'];
+  if (url is! String || url.isEmpty || at is! num || !at.isFinite) return null;
+  final age = now - at;
+  return age >= 0 && age < updateLinkTtlMs ? (url: url, minVersion: v['minVersion']) : null;
+}
+
+/// The words of the update sheet (book frame J15), for the sheet your app draws from [StraitLinks.onUpdateRequired].
+({String title, String message, String update, String notNow}) updateSheetWords(String platform, {String? appName}) {
+  final name = appName?.trim() ?? '';
+  return (
+    title: 'Update the app to see this',
+    message: name.isNotEmpty
+        ? 'This page needs a newer $name app. It takes about a minute.'
+        : 'This page needs a newer version of this app. It takes about a minute.',
+    update: platform == 'ios' ? 'Update in the App Store' : 'Update on Google Play',
+    notNow: 'Not now',
+  );
 }

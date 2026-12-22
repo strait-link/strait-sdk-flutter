@@ -22,15 +22,17 @@ void main() async {
     expect(userIdMax, c['USER_ID_MAX']);
     expect(returnDays, c['RETURN_DAYS']);
     expect(dayMs, c['DAY_MS']);
+    expect(screenWindowMs, c['SCREEN_WINDOW_MS']);
+    expect(updateLinkTtlMs, c['UPDATE_LINK_TTL_MS']);
     expect(c.keys, unorderedEquals([
       'RESUME_WINDOW_MS', 'TRANSIENT_PAUSE_MS', 'OPEN_QUEUE_MAX', 'OPEN_QUEUE_MAX_AGE_MS',
       'ATTRIBUTION_WINDOW_MS', 'INSTALL_REFERRER_MAX', 'USER_ID_MAX',
-      'RETURN_DAYS', 'DAY_MS'
+      'RETURN_DAYS', 'DAY_MS', 'SCREEN_WINDOW_MS', 'UPDATE_LINK_TTL_MS'
     ]));
   });
 
-  test('vectors v17', () {
-    expect(v['version'], 17);
+  test('vectors v19', () {
+    expect(v['version'], 19);
   });
 
   group('returnNote (B28)', () {
@@ -39,6 +41,25 @@ void main() async {
         final e = c['expected'] as Map<String, dynamic>?;
         expect(returnNote(c['stored'] as String?, c['now'] as num),
             e == null ? isNull : (day: e['day'] as int, clickId: e['clickId'] as String, openId: e['openId'] as String));
+      });
+    }
+  });
+
+  group('pendingUpdateLinkDue (B30)', () {
+    for (final c in v['pendingUpdateLinkDue'] as List) {
+      test('${c['name']}', () {
+        expect(pendingUpdateLinkDue(c['stored'] as String?, c['appVersion'] as String?, c['now'] as int), c['expected']);
+      });
+    }
+  });
+
+  group('screenNote (B29)', () {
+    for (final c in v['screenNote'] as List) {
+      test('${c['name']}', () {
+        final last = c['last'] as Map<String, dynamic>?;
+        final e = c['expected'] as Map<String, dynamic>?;
+        expect(screenNote(c['screen'] as String, last?['openId'], last?['at'], c['now'] as int),
+            e == null ? isNull : (openId: e['openId'] as String, screen: e['screen'] as String));
       });
     }
   });

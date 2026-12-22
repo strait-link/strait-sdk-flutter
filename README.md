@@ -104,7 +104,7 @@ Or pin it in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  strait_sdk: ^0.10.10
+  strait_sdk: ^0.10.11
 ```
 
 Pure Dart (no Flutter dependency), so it works in Flutter apps and Dart servers alike.
@@ -278,6 +278,71 @@ Notes:
 - `flutter_timezone` 5.0 and later returns a `TimezoneInfo` (hence `.identifier`);
   4.x and earlier return the `String` itself, so drop `.identifier` there.
 
+### When the app is too old for a link
+
+Some links open pages your older app versions don't have. On the Dashboard **Apps** page, your developer sets the
+lowest app version that can open your links, for iPhone and Android apart. When a link opens an app older than
+that, the SDK does not put the link on `onLink` (the old app would land on the wrong page). It calls
+`onUpdateRequired` instead, for every such link, with `appVersion`, `minVersion`, `storeUrl` (when the
+Apps page knows your App Store ID or package) and `url` (where the link goes). Pass `appVersion` to `StraitLinks`:
+without it the app is never "too old".
+
+`StraitLinks` is pure Dart and has no Navigator, so your app draws the sheet. Set the hook before `start()` (in
+the constructor, or right after it). This one slides up over your app with the standard words, a button to the
+App Store or Google Play, and "Not now" (it opens the store with
+[`url_launcher`](https://pub.dev/packages/url_launcher)):
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+strait.onUpdateRequired = (info) {
+  final store = info.storeUrl;
+  if (store == null) return; // no App Store ID / package on the Apps page yet
+  final w = updateSheetWords(strait.platform, appName: 'Hilltop Shoes');
+  // A closed app gets the link before runApp: wait for the first frame, like the onLink push above.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(w.title, style: Theme.of(sheet).textTheme.titleLarge, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text(w.message, textAlign: TextAlign.center),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  Navigator.pop(sheet);
+                  launchUrl(Uri.parse(store), mode: LaunchMode.externalApplication);
+                },
+                child: Text(w.update),
+              ),
+            ),
+            TextButton(onPressed: () => Navigator.pop(sheet), child: Text(w.notNow)),
+          ]),
+        ),
+      ),
+    );
+  });
+  WidgetsBinding.instance.scheduleFrame();
+};
+```
+
+Without the hook the SDK prints one debug line and shows nothing. Versions are compared by their leading numbers,
+part by part (3.9 is older than 3.10, 4 equals 4.0.0); a version that doesn't start with a number is never "too old".
+
+**Strait keeps the link for a day.** The SDK saves the link it held back on the device (the newest one wins). When
+the person updates and opens the app within 24 hours, `start()` puts that link on `onLink` once, like any link
+open, so the app opens right on the page they tapped. A link older than 24 hours is dropped; if the app is still too
+old, the link waits. Nothing is saved while Strait is switched off or waiting for consent, and `setEnabled(false)`
+deletes it (contract B30).
+
 ### Your user on events (`setUserId`)
 
 ```dart
@@ -300,6 +365,32 @@ stored in E.164). A plain numeric id of 8-15 digits is hashed
 too; prefix it (`u_12345678`) to keep it readable. Ids longer than 128 characters or holding control
 characters are not sent (and clear the previous one). Anyone with your publishable key can send any
 `userId`, so treat it as a claim, like revenue sent from the app.
+
+### Confirm the screen a link opened
+
+Strait can see that your app received a link, but not which screen your router then showed. Tell it, on the
+screen you opened for the link, within 30 seconds of the open:
+
+```dart
+strait.onLink.listen((e) {
+  if (e.path?.startsWith('/p/') ?? false) navigator.pushNamed('/product', arguments: e.path!.substring(3));
+});
+
+// in the product screen's State
+@override
+void initState() {
+  super.initState();
+  strait.screenShown('ProductScreen');
+}
+```
+
+The SDK attaches the name to the last link open it reported (a direct link or a matched install) and sends it
+once (contract B29): a second call for the same open, a call more than 30 s later, or a call with no link open
+sends nothing. A name is 1 to 64 characters of letters, digits and `_ . : / -` (no spaces, nothing else, not
+trimmed); any other name sends nothing. Offline or busy, it is saved and retried like an open report, and it
+waits behind its open when that open is still queued offline or still being sent (never sent ahead of it). Nothing
+while Strait is switched off or waiting for consent, and nothing on the web. Never throws. The dashboard then
+shows the open reached that screen, not only the app.
 
 ### Reinstalls and backups (`installTime`, contract B6a)
 
@@ -548,8 +639,9 @@ taps are deleted, `staleTap`) · B19 (iPhone paste handoff, chosen in the dashbo
 `parseHandoffUrl`, `/v1/handoff/claim`, `claimHandoff`) · B22 (old Firebase
 page.link links: short → `/v1/resolve`, long → `link=` read on the device) · B23
 (`doctor()` setup check, `doctorFindings`) · B27 (`setUserId`, `userIdField`) · B28 (day 1 / 7 / 30
-"came back" notes, `strait.installTap`, `returnNote`; from 0.10.10). Both
-shared vector files (conformance v17) are asserted in `dart test`.
+"came back" notes, `strait.installTap`, `returnNote`; from 0.10.10) · B29 (`screenShown`, `screenNote`) · B30
+(`strait.pendingUpdateLink`, `pendingUpdateLinkDue`; from 0.10.11). Both shared vector files (conformance v19) are
+asserted in `dart test`.
 
 ## iPhone deferred links (off by default): you choose the method (B19)
 
