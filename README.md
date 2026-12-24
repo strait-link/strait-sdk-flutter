@@ -405,9 +405,11 @@ the time without a new check. Optional extra on Android: exclude the `shared_pre
 
 ### Old Firebase page.link links (contract B22)
 
-Moving off Firebase Dynamic Links? People who already have your app can keep opening it from old
-`<x>.page.link` links, as long as Google keeps serving page.link's app-link files (it still does today;
-nobody but Google controls page.link):
+Moving off Firebase Dynamic Links? Google shuts Firebase Dynamic Links down on 11 January 2027
+([Google's FAQ](https://firebase.google.com/support/dynamic-links-faq)), so export your links with Google Takeout
+before then. People who already have your app may keep opening it from old `<x>.page.link` links for as long as
+Google serves page.link's app-link files (nobody but Google controls page.link, and it promises nothing after
+that date):
 
 1. Keep `applinks:<x>.page.link` (iOS) and the page.link intent filter (Android) in your next app build.
 2. Add the host: `StraitLinks(…, linkHosts: const ['<x>.page.link'])`.
