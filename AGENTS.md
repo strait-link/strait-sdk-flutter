@@ -83,7 +83,7 @@ curl "https://strait.link/v1/simulate?url=https://<handle>.strait.link/<slug>&ua
 # 3. The link domain serves the verification files with this app in them
 curl https://<handle>.strait.link/.well-known/assetlinks.json              # Android: package + every SHA-256
 curl https://<handle>.strait.link/.well-known/apple-app-site-association   # iPhone: TeamID.bundleId
-#    (or the free checker: https://straitlink.in/tools/  ·  MCP tool check_app_links, once the MCP server is published)
+#    (or the free checker: https://straitlink.in/tools/  ·  MCP tool: check_app_links)
 
 # 4. Android verified the host (fresh install). Want: verified
 adb shell pm get-app-links <package.name>
